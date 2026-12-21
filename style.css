@@ -104,7 +104,12 @@ mark{background:none;color:var(--zar);font-weight:600}
 .statusy [aria-pressed=true]{background:var(--zielen);color:var(--na-zieleni);border-color:var(--zielen);font-weight:700}
 .statusy [data-s=U][aria-pressed=true]{background:var(--zar);border-color:var(--zar);color:var(--tlo)}
 .szybkie{display:flex;flex-wrap:wrap;gap:5px}.szybkie button{min-height:34px;padding:4px 10px;font-size:14px;border-radius:17px;background:var(--pas);border-color:transparent}
-@media(pointer:coarse){.statusy button{min-height:44px;min-width:44px}.szybkie button{min-height:44px;border-radius:22px;padding-inline:14px}}
+.szybkie button:hover{border-color:var(--zielen)}.szybkie [aria-pressed=true]{background:var(--zielen);color:var(--na-zieleni);border-color:var(--zielen);font-weight:600}
+.szybkie .spoza{border:1px dashed var(--cichy)}.szybkie .spoza[aria-pressed=true]{border-style:solid;border-color:var(--zielen)}
+.szybkie i,.drewno i{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.28),0 0 0 1px rgba(255,255,255,.35)}
+.wybory{display:grid;gap:7px;justify-items:start}.grupa{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;width:100%}.grupa.bez{grid-template-columns:minmax(0,1fr)}
+.grupa>span{font-size:14px;line-height:1.2;color:var(--cichy);padding-top:9px;overflow-wrap:anywhere}
+@media(pointer:coarse){.statusy button{min-height:44px;min-width:44px}.szybkie button{min-height:44px;border-radius:22px;padding-inline:14px}.grupa>span{padding-top:13px}}
 .dalej{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.dalej .glowny{flex:1}
 
 /* cała karta, historia */
@@ -129,7 +134,8 @@ dialog form{display:grid;gap:10px}dialog h3{font-size:17px;margin-top:8px}
 .brakuje{border-left:4px solid var(--bursztyn);padding-left:12px}dialog>.uwaga{color:var(--zar)}
 .qa details{border-top:1px solid var(--linia);padding:4px 0}.qa summary{cursor:pointer;font-weight:600;min-height:44px;padding-block:9px}.qa p{padding-bottom:8px}
 .zasady{display:grid;gap:12px;padding-left:18px;list-style:disc}
-.drewno{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start;border-top:1px solid var(--linia);padding:10px 0}.drewno small{font-size:14px;color:var(--cichy)}.drewno a{color:var(--zielen)}
+.drewno{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;border-top:1px solid var(--linia);padding:10px 0}.drewno b{display:flex;align-items:center;gap:8px}.drewno small{font-size:14px;color:var(--cichy)}.drewno a{color:var(--zielen)}
+@media(max-width:560px){.drewno{grid-template-columns:minmax(0,1fr)}}
 .papier{background:#fff;color:#222825;border:1px solid var(--linia);border-radius:4px;padding:clamp(16px,4vw,34px);font-size:14px;line-height:1.4}
 .papier h3{color:#2f4a3e;font-size:clamp(19px,4vw,25px);margin:0;letter-spacing:-.01em}.papier>p{color:#66716b}.papier h4{color:#2f4a3e;font-size:16px;margin-top:20px;padding-bottom:4px;border-bottom:1.5px solid #2f4a3e}
 .papier dl div{display:grid;grid-template-columns:minmax(96px,30%) 1fr;gap:10px;padding:5px 7px}.papier dl div:nth-child(odd){background:#f0f2f1}.papier dt{font-weight:700;color:inherit}.papier dd{overflow-wrap:anywhere;white-space:pre-line}.papier .stopka{margin-top:16px;font-size:13px}
@@ -146,6 +152,7 @@ dialog form{display:grid;gap:10px}dialog h3{font-size:17px;margin-top:8px}
   .etapy li{flex:none}.etapy button{white-space:nowrap}.etapy li:not([aria-current]) button{font-size:0;gap:0;padding-inline:10px}
 }
 @container(max-width:620px){
+  .grupa{grid-template-columns:minmax(0,1fr);gap:4px}.grupa>span{padding-top:4px}
   .rozmowa,.historia{grid-template-columns:minmax(0,1fr)}
   .tel,.kto>div{width:100%}.tel .dzwon{width:100%}
   #glowa dl{grid-template-columns:1fr 1fr}#zapis{font-size:13px;white-space:normal;max-width:84px;line-height:1.15}#zakladki button{padding-inline:7px}

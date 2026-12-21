@@ -56,7 +56,7 @@ function terminSlownie(d) { return DNI[d.getDay()] + ' ' + dataPelna(d) + ', ' +
 function doPola(d) { return d.getFullYear() + '-' + dwa(d.getMonth() + 1) + '-' + dwa(d.getDate()) + 'T' + godzina(d); }
 
 /* ---------- łączność ---------- */
-var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null };
+var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null, gatunki: {} };
 var demo = !window.CRM_API;
 
 function api(akcja, dane) {
@@ -194,12 +194,15 @@ function wypelnione(k) {
   CRM_SEKCJE.filter(function (s) { return s.nr !== '04'; }).forEach(function (s) { s.pola.forEach(function (p) { r++; var x = k[p.id]; if (x && (String(x.w || '').trim() || x.s === 'ND') && x.s !== 'U') n++; }); });
   return [n, r];
 }
+function tresc(id) { return String(stan.karta[id] && stan.karta[id].w || '').trim(); }
 function brakuje(id) {
-  var x = stan.karta[id], t = String(x && x.w || '').trim();
+  var x = stan.karta[id], t = tresc(id);
+  // Gatunek bywa wpisany od razu w „Wygląd wnętrza”: wtedy nie wołamy o niego drugi raz.
+  if ((id === 'drewno_scian' || id === 'drewno_lawek') && !t && !(x && x.s === 'U') && CRM_WYBOR.gatunek(tresc('wnetrze'))) return false;
   if (!x || x.s === 'U' || (!t && x.s !== 'ND')) return true;
   if (id === 'materialy') return /^brak/i.test(t);
   // Wykończenie najmocniej zmienia cenę, więc samo „inne niż na zewnątrz” nie wystarczy do wyceny.
-  if (id === 'wnetrze' && x.s !== 'ND') return !/jasn|ciemn|osik|lip[aęyo]|abachi|ayous|hemlock|olch|świerk|radiat|magnoli|cedr/i.test(t);
+  if (id === 'wnetrze' && x.s !== 'ND') return !/jasn|ciemn|ciepł/i.test(t) && !CRM_WYBOR.gatunek(t);
   // Dane z formularza liczą się dopiero po potwierdzeniu w rozmowie.
   return !x.s && (id === 'termin' || id === 'budzet' || id === 'miejscowosc');
 }
@@ -223,8 +226,9 @@ function doDopisania() {
 function dlaZespolu() {
   var w = function (id) { return String(stan.karta[id] && stan.karta[id].w || '').trim().replace(/[.]$/, ''); }, z = stan.skrypt.wiadomosci.zespol;
   var male = function (t) { return t.charAt(0).toLowerCase() + t.slice(1); };
+  var gat = [['drewno_scian', 'ściany: '], ['drewno_sufitu', 'sufit: '], ['drewno_lawek', 'ławki: ']].filter(function (g) { return w(g[0]); }).map(function (g) { return g[1] + male(w(g[0])); }).join('; ');
   return z.tresc.replace('{klient}', w('klient') || lead().imie).replace('{co}', (male(w('wyslac')) || 'do ustalenia') + (w('platne') ? ' (' + male(w('platne')) + ')' : ''))
-    .replace('{drewno}', male(w('wnetrze')) || 'do ustalenia').replace('{kiedy}', male(w('kontakt')) || 'termin do ustalenia');
+    .replace('{drewno}', (male(w('wnetrze')) || (gat ? '' : 'do ustalenia')) + (gat ? (w('wnetrze') ? ' (' + gat + ')' : gat) : '')).replace('{kiedy}', male(w('kontakt')) || 'termin do ustalenia');
 }
 function oknoZespol() {
   podpowiedzBraki();
@@ -261,7 +265,7 @@ function zmiana(id, w, s) {
   schowek('msc.szkic.' + stan.wybrany, JSON.stringify({ czas: new Date().toISOString(), karta: stan.karta }));
   var pole = document.querySelector('[data-blok="' + id + '"]');
   if (pole) pole.querySelectorAll('[data-s]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.s === x.s); });
-  rysujPostep(); zaplanujZapis(); rysujZapis();
+  odswiezWybory(); rysujPostep(); zaplanujZapis(); rysujZapis();
 }
 
 /* ---------- ekran leada ---------- */
@@ -311,7 +315,31 @@ function poleHtml(id) {
       return '<button data-a="pstatus" data-id="' + id + '" data-s="' + s + '" title="' + e(CRM_KARTA.statusy[s]) + '" aria-pressed="' + (x.s === s) + '">' + s + '</button>'; }).join('') + '</div>';
   return '<div class="pole" data-blok="' + id + '"><div class="pg"><label for="p-' + id + '">' + e(p.e) + '</label>' + st + '</div>' +
     '<textarea id="p-' + id + '" data-pole="' + id + '" rows="1"' + (p.p ? ' placeholder="' + e(p.p) + '"' : '') + '>' + e(x.w) + '</textarea>' +
-    (p.szybkie ? '<div class="szybkie">' + p.szybkie.map(function (s) { return '<button data-a="szybkie" data-id="' + id + '">' + e(s) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    (p.wybory ? '<div class="wybory" data-wybory="' + id + '">' + wyboryHtml(id) + '</div>' : '') + '</div>';
+}
+function wyboryHtml(id) {
+  var p = CRM_POLA[id], t = tresc(id), gr = CRM_WYBOR.grupy(p, tresc, stan.gatunki[id]);
+  var guzik = function (o, g) {
+    var d = g.drewno && CRM_GATUNKI.filter(function (x) { return x.n === o; })[0], spoza = d && d.konf.indexOf(p.drewno) < 0;
+    return '<button data-a="opcja" data-id="' + id + '" data-o="' + e(o) + '" aria-pressed="' + CRM_WYBOR.wybrane(t, o) + '"' + (spoza ? ' class="spoza" title="Spoza konfiguratora, sprawdzamy u dostawcy"' : '') + '>' + (d ? '<i style="background:' + d.b + '"></i>' : '') + e(o) + '</button>';
+  };
+  var ile = gr.filter(function (g) { return g.drewno; }).length, ost = p.zwin ? gr.length - 1 : ile - 1;
+  var wiecej = p.drewno && ile < 3 ? '<button class="link" data-a="gatunki" data-id="' + id + '">' + (p.zwin || 'Pokaż inne odcienie') + '</button>' : '';
+  return gr.map(function (g, i) {
+    return '<div class="grupa' + (g.g ? '' : ' bez') + '"' + (g.g ? ' role="group" aria-label="' + e(g.g) + '"' : '') + '>' + (g.g ? '<span>' + e(g.g) + '</span>' : '') + '<div class="szybkie">' + g.o.map(function (o) { return guzik(o, g); }).join('') + '</div></div>' + (i === ost ? wiecej : '');
+  }).join('');
+}
+/** Zaznaczenia i grupy zależą od siebie nawzajem (np. gatunki od koloru), więc odświeżamy wszystkie widoczne. */
+function odswiezWybory() {
+  var a = document.activeElement, id = a && a.dataset.id, o = a && a.dataset.o;
+  document.querySelectorAll('[data-wybory]').forEach(function (d) { var h = wyboryHtml(d.dataset.wybory); if (d.innerHTML !== h) d.innerHTML = h; });
+  if (o && document.activeElement !== a) document.querySelectorAll('[data-wybory="' + id + '"] [data-o]').forEach(function (b) { if (b.dataset.o === o) b.focus({ preventScroll: true }); });
+}
+/** Pola etapu razem z tymi, które mają się pokazać zaraz po nich. */
+function polaEtapu(et) {
+  return et.pola.reduce(function (w, id) {
+    return w.concat(id, Object.keys(CRM_POLA).filter(function (x) { return CRM_POLA[x].po === id && et.pola.indexOf(x) < 0; }));
+  }, []);
 }
 function tekstSkryptu(t) { return e(t).replace(/\{ja\}/g, '<b>' + e(stan.osoba) + '</b>').replace(/\[([^\]]+)\]/g, '<mark>$1</mark>'); }
 function etapZrobiony(et) { return et.pola.every(function (id) { return !brakuje(id) || (stan.karta[id] && stan.karta[id].s === 'U'); }); }
@@ -330,8 +358,8 @@ function widokRozmowy() {
   return '<ol class="etapy">' + s.etapy.map(function (x, i) { return '<li' + (i === stan.etap ? ' aria-current="step"' : '') + '><button data-a="etap" data-i="' + i + '" class="' + (etapZrobiony(x) ? 'ok' : '') + '"><i>' + (i + 1) + '</i>' + e(x.tytul) + '</button></li>'; }).join('') + '</ol>' +
     '<section class="skrypt"><h2>' + e(et.tytul) + '</h2>' + w +
     '<div class="pomoc"><button data-a="trudne">Trudne pytania</button>' + (et.drewno ? '<button data-a="drewno">Gatunki drewna</button>' : '') + '<button data-a="zasady">Zasady rozmowy</button>' + (et.koniec ? '<button data-a="zespol">Wiadomość do zespołu</button>' : '') + '</div></section>' +
-    '<section class="pola"><h2>Na kartę</h2>' + et.pola.map(poleHtml).join('') +
-    '<p class="legenda">P potwierdzone, PR preferencja, U do ustalenia, ND nie dotyczy. Zapisuje się samo.</p>' +
+    '<section class="pola"><h2>Na kartę</h2>' + polaEtapu(et).map(poleHtml).join('') +
+    '<p class="legenda">P potwierdzone, PR preferencja, U do ustalenia, ND nie dotyczy. Zapisuje się samo.' + (et.drewno ? ' Przerywana ramka: gatunek spoza konfiguratora. Barwa kropki jest poglądowa.' : '') + '</p>' +
     '<div class="dalej">' + (stan.etap ? '<button data-a="etap" data-i="' + (stan.etap - 1) + '">Wstecz</button>' : '') +
     (et.koniec ? '<button class="glowny" data-a="podglad">Zobacz gotową kartę</button>' : '<button class="glowny" data-a="etap" data-i="' + (stan.etap + 1) + '">Dalej: ' + e(s.etapy[stan.etap + 1].tytul) + '</button>') + '</div></section>';
 }
@@ -408,7 +436,13 @@ function oknoPomoc(a) {
   var s = stan.skrypt;
   if (a === 'trudne') pokazOkno('Trudne pytania', '<div class="qa">' + s.trudne.map(function (t) { return '<details><summary>' + e(t[0]) + '</summary><p>' + e(t[1]) + '</p><p class="wsk uwaga">Nie mów: ' + e(t[2]) + '</p></details>'; }).join('') + '</div>');
   if (a === 'zasady') pokazOkno('Zasady rozmowy', '<ul class="zasady">' + s.zasady.map(function (z) { return '<li>' + e(z) + '</li>'; }).join('') + '</ul>');
-  if (a === 'drewno') pokazOkno('Gatunki drewna', '<p class="wsk">Pokaż najwyżej 2–3 propozycje. Kliknięcie wpisuje gatunek do karty.</p>' + s.drewno.map(function (g) { return '<h3>' + e(g.grupa) + '</h3>' + g.gatunki.map(function (d) { return '<div class="drewno"><button data-a="gatunek" data-n="' + e(d[0]) + '">' + e(d[0]) + '</button><div><p>' + e(d[2]) + '</p><small>' + e(duza(d[1])) + '. <a href="' + e(d[3]) + '" target="_blank" rel="noopener">zdjęcia i źródło</a></small></div></div>'; }).join(''); }).join(''));
+  if (a === 'drewno') pokazOkno('Gatunki drewna', '<p class="wsk">Pokaż najwyżej 2–3 propozycje. Zaznacz od razu, gdzie klient chce dany gatunek.</p>' + s.drewno.map(function (g) {
+    return '<h3>' + e(g.grupa) + '</h3>' + g.gatunki.map(function (d) {
+      var n = d[0].split(' / ')[0], x = CRM_GATUNKI.filter(function (y) { return y.n === n || y.n === n + ' jasne' || y.n === 'Termo ' + n.toLowerCase(); })[0];
+      return '<div class="drewno"><div><b>' + (x ? '<i style="background:' + x.b + '"></i>' : '') + e(d[0]) + '</b><p>' + e(d[2]) + '</p><small>' + e(duza(d[1])) + '. <a href="' + e(d[3]) + '" target="_blank" rel="noopener">zdjęcia i źródło</a></small></div>' +
+        (x ? '<div class="szybkie">' + [['drewno_scian', 'Ściany'], ['drewno_sufitu', 'Sufit'], ['drewno_lawek', 'Ławki']].filter(function (y) { return x.r.indexOf(CRM_POLA[y[0]].drewno) >= 0; }).map(function (y) {
+          return '<button data-a="gatunek" data-id="' + y[0] + '" data-o="' + e(x.n) + '" aria-pressed="' + CRM_WYBOR.wybrane(tresc(y[0]), x.n) + '" aria-label="' + e(x.n + ': ' + y[1].toLowerCase()) + '">' + y[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    }).join(''); }).join('') + '<button class="glowny" data-a="zamknij">Gotowe</button>', 'szerokie');
 }
 function oknoNowy() {
   var p = function (id, t, d) { return '<div><label for="n-' + id + '">' + t + '</label><input id="n-' + id + '" name="' + id + '" ' + (d || '') + '></div>'; };
@@ -439,6 +473,11 @@ function dymki() {
 okno.addEventListener('close', dymki);
 
 /* ---------- zdarzenia ---------- */
+function ustawOpcje(id, o) {
+  var t = $('#p-' + id), w = CRM_WYBOR.klik(CRM_POLA[id], t ? t.value : tresc(id), o);
+  if (t) { t.value = w; dopasuj(t); }
+  zmiana(id, w);
+}
 function podmien(l) {
   if (!l) return;
   var i = stan.leady.findIndex(function (x) { return x.klucz === l.klucz; });
@@ -448,7 +487,7 @@ function podmien(l) {
 }
 function otworz(k) {
   zapisz();
-  stan.wybrany = k; stan.etap = 0; stan.zakladka = 'rozmowa'; stan.zapis = ''; stan.blad = false;
+  stan.wybrany = k; stan.etap = 0; stan.zakladka = 'rozmowa'; stan.zapis = ''; stan.blad = false; stan.gatunki = {};
   var l = lead(k); if (!l) return;
   stan.karta = wczytajKarte(l);
   if (window.innerWidth < 900 && !(history.state && history.state.lead)) try { history.pushState({ lead: 1 }, ''); } catch (b) {}
@@ -480,15 +519,8 @@ document.addEventListener('click', function (z) {
   else if (a === 'zakladka') { stan.zakladka = b.dataset.z; rysujZakladki(); rysujTresc(); }
   else if (a === 'etap') { stan.etap = +b.dataset.i; rysujTresc(); var s = $('#tresc'); if (s.getBoundingClientRect().top < 0) s.scrollIntoView(); }
   else if (a === 'pstatus') { var id = b.dataset.id; zmiana(id, undefined, stan.karta[id] && stan.karta[id].s === b.dataset.s ? '' : b.dataset.s); }
-  else if (a === 'szybkie') {
-    var t = $('#p-' + b.dataset.id), w = t.value.trim().replace(/[.,;]$/, ''), n = b.textContent;
-    if (w.toLowerCase().indexOf(n.toLowerCase()) >= 0) return;
-    // Pole z samymi danymi z formularza zastępujemy potwierdzoną odpowiedzią, chyba że to budżet (kwota zostaje).
-    if (/\(z formularza\)$/.test(w)) w = b.dataset.id === 'budzet' ? w.replace(/ \(z formularza\)$/, '') : '';
-    if (b.dataset.id === 'etap' || CRM_POLA[b.dataset.id].jeden) w = '';
-    t.value = w ? w + ', ' + (n === 'WC' ? n : n.charAt(0).toLowerCase() + n.slice(1)) : duza(n);
-    dopasuj(t); zmiana(b.dataset.id, t.value);
-  }
+  else if (a === 'opcja') ustawOpcje(b.dataset.id, b.dataset.o);
+  else if (a === 'gatunki') { stan.gatunki[b.dataset.id] = true; odswiezWybory(); }
   else if (a === 'kopiuj') kopiuj(b.dataset.t);
   else if (a === 'sms') pokazOkno('SMS do klienta', '<div class="wiad"><p>' + e(sms()) + '</p><div><a class="przycisk" href="' + e(smsLink(l)) + '">Wyślij SMS</a><button data-a="kopiuj" data-t="' + e(sms()) + '">Kopiuj treść</button></div></div>');
   else if (a === 'mail') oknoMail();
@@ -504,7 +536,7 @@ document.addEventListener('click', function (z) {
   else if (a === 'zespol') oknoZespol();
   else if (a === 'wyslij') wyslijKarte(b);
   else if (a === 'trudne' || a === 'zasady' || a === 'drewno') oknoPomoc(a);
-  else if (a === 'gatunek') { var p = $('#p-wnetrze'); if (p) { p.value = (p.value.trim() ? p.value.trim().replace(/[.,]$/, '') + ', ' : '') + b.dataset.n.toLowerCase(); dopasuj(p); zmiana('wnetrze', p.value); } zamknij(); dymek('Dopisane do karty: ' + b.dataset.n); }
+  else if (a === 'gatunek') { ustawOpcje(b.dataset.id, b.dataset.o); b.setAttribute('aria-pressed', CRM_WYBOR.wybrane(tresc(b.dataset.id), b.dataset.o)); }
 });
 document.addEventListener('input', function (z) {
   var t = z.target;
