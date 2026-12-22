@@ -51,7 +51,8 @@ label{font-weight:600;font-size:15px}
 .filtry{display:grid;grid-template-columns:1fr 1fr;gap:6px}.filtry select:first-child{grid-column:1/-1}.filtry select{background:var(--bok2);border-color:transparent;color:var(--bok-t);padding-inline:8px}
 #lista .przewijak{flex:1;overflow-y:auto;margin-inline:0;padding:0 8px 16px;overscroll-behavior:contain}
 #lista h2{font-size:15px;font-weight:600;color:var(--bok-c);padding:14px 8px 6px}#lista h2 span{font-weight:400}
-#lista .g-zalegle h2{color:var(--bursztyn)}
+#lista .g-zalegle h2,#lista .g-pilne h2{color:var(--bursztyn)}
+.pil{font-style:normal;font-size:13px;font-weight:700;line-height:1;padding:3px 7px;border-radius:6px;background:var(--bursztyn);color:#23180c;white-space:nowrap}
 #lista .pusto{color:var(--bok-c)}
 .poz{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;justify-content:stretch;gap:1px 10px;padding:9px 10px;border:0;background:none;color:var(--bok-t);align-items:baseline}
 .poz:hover{background:var(--bok2)}.poz.tu{background:var(--tlo);color:var(--tusz)}

@@ -103,18 +103,22 @@ function proby(l) { return l.ptaszki.nieodebrane3 ? 3 : l.ptaszki.nieodebrane2 ?
 function nowe(l) { return !l.status && !l.oddzwon; }
 // Telefon umówiony w samym arkuszu: CRM nie zna godziny, ale osoba nie może zniknąć z listy.
 function umowionyWArkuszu(l) { return !l.oddzwon && /^(DO ODDZWONIENIA|UMÓWIONA ROZMOWA|PONOWNY KONTAKT)/i.test(l.status); }
+// Zielony wiersz w arkuszu = pilny. Schodzi z grupy, gdy ma termin telefonu, gotową kartę albo sprawa jest zamknięta.
+function pilny(l) { return l.pilne && !l.kartaLink && !l.ptaszki.umowa && !l.ptaszki.sprzedaz && !/^(REZYGNACJA|WYSŁANA WYCENA)$/.test(l.status); }
 function wgDaty(a, b) { return (data(b.data) || 0) - (data(a.data) || 0) || b.wiersz - a.wiersz; }
 function wgOddzwonienia(a, b) { return new Date(a.oddzwon) - new Date(b.oddzwon); }
 
 function grupy() {
-  var t = new Date(), zal = [], dzis = [], poz = [], now = [], pon = [], ark = [];
+  var t = new Date(), pil = [], zal = [], dzis = [], poz = [], now = [], pon = [], ark = [];
   stan.leady.forEach(function (l) {
     if (l.oddzwon) { var d = new Date(l.oddzwon); (d < t - 6e5 ? zal : ileDni(d) <= 0 ? dzis : poz).push(l); }
+    else if (pilny(l)) pil.push(l);
     else if (umowionyWArkuszu(l)) ark.push(l);
     else if (nowe(l)) now.push(l);
     else if (l.status === 'NIE ODEBRAŁ' && proby(l) < 3) pon.push(l);
   });
   return [
+    { id: 'pilne', t: 'Pilne', leady: pil.sort(function (a, b) { return proby(a) - proby(b) || wgDaty(a, b); }) },
     { id: 'zalegle', t: 'Zaległe telefony', leady: zal.sort(wgOddzwonienia) },
     { id: 'dzis', t: 'Dzwonisz dziś', leady: dzis.sort(wgOddzwonienia) },
     { id: 'arkusz', t: 'Do oddzwonienia, bez godziny', leady: ark.sort(wgDaty) },
@@ -132,13 +136,13 @@ function pasuje(l) {
   if (stan.fKm && !(l.km !== null && l.km <= Number(stan.fKm))) return false;
   return true;
 }
-function wierszListy(l, powtorki) {
+function wierszListy(l, powtorki, wPilnych) {
   var d = l.oddzwon && new Date(l.oddzwon), t = new Date(), spoz = d && d < t - 6e5;
   var prawy = d ? '<time class="' + (spoz ? 'zalegly' : 'plan') + '">' + e(ileDni(d) === 0 ? godzina(d) : kiedy(d, true)) + '</time>'
     : nowe(l) ? '<time>' + e(data(l.data) ? kiedy(data(l.data)) : '') + '</time>' : '<span class="st">' + e(duza(l.status.toLowerCase())) + '</span>';
   var info = [l.miejscowosc, km(l), budzet(l.budzet, true)].filter(Boolean).join(' · ');
   return '<li><button class="poz' + (l.klucz === stan.wybrany ? ' tu' : '') + '" data-a="otworz" data-k="' + e(l.klucz) + '"' + (l.klucz === stan.wybrany ? ' aria-current="true"' : '') + '>' +
-    '<b>' + e(l.imie || 'Bez imienia') + '</b>' + prawy + '<span class="info">' + e(info) + '</span>' +
+    '<b>' + e(l.imie || 'Bez imienia') + (l.pilne && !wPilnych ? ' <em class="pil">Pilne</em>' : '') + '</b>' + prawy + '<span class="info">' + e(info) + '</span>' +
     (l.oddzwonNotatka ? '<span class="dop">' + e(l.oddzwonNotatka) + '</span>' : umowionyWArkuszu(l) && l.dataDzialania ? '<span class="dop">Data w arkuszu: ' + e(l.dataDzialania) + '</span>' : powtorki[cyfry(l.telefon).slice(-9)] > 1 ? '<span class="dop">Ten numer zgłosił się więcej niż raz</span>' : '') + '</button></li>';
 }
 function rysujListe() {
@@ -150,7 +154,7 @@ function rysujListe() {
   var srodek;
   if (stan.widok === 'dzis' && !stan.szukaj) {
     srodek = g.length ? g.map(function (x) {
-      var w = x.leady.map(function (l) { return wierszListy(l, powt); }).join('');
+      var w = x.leady.map(function (l) { return wierszListy(l, powt, x.id === 'pilne'); }).join('');
       return '<section class="g-' + x.id + '"><h2>' + e(x.t) + ' <span>' + x.leady.length + '</span></h2><ul>' + w + '</ul></section>';
     }).join('') : '<p class="pusto">Wszystko obdzwonione. Nowe leady pojawią się tu same.</p>';
   } else {
@@ -286,7 +290,7 @@ function rysujGlowe() {
   ];
   var op = [''].concat(stan.statusy); if (l.status && op.indexOf(l.status) < 0) op.push(l.status);
   el.innerHTML = '<button class="wroc" data-a="lista">Lista</button>' +
-    '<div class="kto"><div><h1>' + e(l.imie || 'Bez imienia') + '</h1>' +
+    '<div class="kto"><div><h1>' + e(l.imie || 'Bez imienia') + '</h1>' + (l.pilne ? '<em class="pil">Pilne</em>' : '') +
     '<label class="status">Status <select id="status">' + op.map(function (s) { return '<option value="' + e(s) + '"' + (s === l.status ? ' selected' : '') + '>' + e(s ? duza(s.toLowerCase()) : 'Nowy') + '</option>'; }).join('') + '</select></label></div>' +
     '<div class="tel">' + (t.link ? '<a class="dzwon" href="tel:' + e(t.link) + '">' + e(t.tekst) + '</a><div><button data-a="kopiuj" data-t="' + e(t.link) + '">Kopiuj numer</button><button data-a="sms">SMS</button>' : '<span class="brak">Brak telefonu</span><div>') + (l.mail ? '<button data-a="mail">E-mail</button>' : '') + '</div></div></div>' +
     (odd ? '<p class="przyp' + (odd < new Date() - 6e5 ? ' zalegly' : '') + '"><b>' + (l.status === 'UMÓWIONA ROZMOWA' ? 'Umówiona rozmowa' : 'Zadzwonić') + ' ' + e(kiedy(odd, true)) + '</b>' + (l.oddzwonNotatka ? ' ' + e(l.oddzwonNotatka) : '') + '<button class="link" data-a="anuluj">usuń przypomnienie</button></p>' : '') +
