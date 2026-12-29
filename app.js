@@ -56,7 +56,7 @@ function terminSlownie(d) { return DNI[d.getDay()] + ' ' + dataPelna(d) + ', ' +
 function doPola(d) { return d.getFullYear() + '-' + dwa(d.getMonth() + 1) + '-' + dwa(d.getDate()) + 'T' + godzina(d); }
 
 /* ---------- łączność ---------- */
-var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null, gatunki: {}, rozmowy: {}, wTle: 0 };
+var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null, gatunki: {}, rozmowy: {}, wTle: 0, audio: {} };
 var demo = !window.CRM_API;
 
 function api(akcja, dane) {
@@ -453,11 +453,11 @@ function oknoPodglad() {
 function pokazPodglad() {
   podpowiedzBraki();
   var roz = stan.rozmowy[stan.wybrany] || [], zap = roz.filter(function (r) { return r.zapis; }).length, nag = window.CRM_NAGRANIE && CRM_NAGRANIE.trwa(), brak = doDopisania();
-  if (!zap) brak.push('zapis rozmowy' + (nag && nag.klucz === stan.wybrany ? ' (nagranie jeszcze trwa, najpierw je zakończ)' : stan.wTle ? ' (nagranie jeszcze się przepisuje)' : ''));
+  if (!zap && !roz.some(function (r) { return r.link; })) brak.push('nagranie albo ' + 'zapis rozmowy' + (nag && nag.klucz === stan.wybrany ? ' (nagranie jeszcze trwa, najpierw je zakończ)' : stan.wTle ? ' (nagranie jeszcze się przepisuje)' : ''));
   var t = CRM_KARTA.tresc(stan.karta, roz), w = wypelnione(stan.karta);
   pokazOkno('Karta klienta', '<div class="papier"><h3>' + e(t.tytul) + '</h3><p>' + e(t.podtytul) + '</p>' + t.sekcje.map(function (s) {
     return '<h4>' + s.nr + '&nbsp; ' + e(s.tytul) + '</h4><dl>' + s.wiersze.map(function (r) { return '<div><dt>' + e(r[0]) + '</dt><dd>' + e(r[1]) + '</dd></div>'; }).join('') + '</dl>'; }).join('') + '<p class="stopka">' + e(t.uwaga) + '</p></div>' +
-    '<div class="wyslij">' + (brak.length ? '<div class="brakuje"><b>Do wyceny brakuje jeszcze:</b><ul>' + brak.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<p>Wypełnione ' + w[0] + ' z ' + w[1] + ' pól. Puste pola trafią na kartę jako U.' + (zap ? ' Zapis rozmowy jest dołączony na końcu.' : '') + '</p><label class="haczyk"><input type="checkbox" id="do-wyceny" checked> Ustaw status „Do wyceny”</label><p class="blad" id="o-blad"></p>' + (brak.length ? '<div class="dalej"><button data-a="wyslij">Wyślij mimo braków</button><button class="glowny" data-a="zamknij">Wróć i dopytaj</button></div>' : '<button class="glowny" data-a="wyslij">Wyślij na Dysk Google</button>') + '</div>', 'szerokie');
+    '<div class="wyslij">' + (brak.length ? '<div class="brakuje"><b>Do wyceny brakuje jeszcze:</b><ul>' + brak.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<p>Wypełnione ' + w[0] + ' z ' + w[1] + ' pól. Puste pola trafią na kartę jako U.' + (zap ? ' Zapis rozmowy jest dołączony na końcu.' : roz.length ? ' Na końcu karty jest informacja o nagraniu, bez tekstu rozmowy.' : '') + '</p><label class="haczyk"><input type="checkbox" id="do-wyceny" checked> Ustaw status „Do wyceny”</label><p class="blad" id="o-blad"></p>' + (brak.length ? '<div class="dalej"><button data-a="wyslij">Wyślij mimo braków</button><button class="glowny" data-a="zamknij">Wróć i dopytaj</button></div>' : '<button class="glowny" data-a="wyslij">Wyślij na Dysk Google</button>') + '</div>', 'szerokie');
 }
 function oknoPomoc(a) {
   var s = stan.skrypt;
@@ -486,6 +486,8 @@ function oknoKm() {
 /* ---------- nagrywanie i zapis rozmów ---------- */
 var NAG = window.CRM_NAGRANIE, telefonem = window.matchMedia && matchMedia('(pointer:coarse)').matches;
 function samoNagrywa() { return NAG && NAG.moze() && !telefonem && schowek('msc.nagrywaj') !== 'nie'; }
+function dodajAudio(id, blob) { stan.audio[id] = { u: URL.createObjectURL(blob), r: /webm/.test(blob.type) ? '.webm' : '.m4a' }; }
+function naTekstSamo() { return schowek('msc.tekst') !== 'nie'; }
 function czas(s) { return Math.floor(s / 60) + ':' + dwa(s % 60); }
 function miernik(id, podpis) { return (podpis ? '<small>' + podpis + '</small>' : '') + '<span class="miernik" aria-hidden="true"><i id="' + id + '"></i></span>'; }
 function radaNagrania() {
@@ -498,7 +500,7 @@ function rysujNagranie() {
   var el = $('#nagranie'), t = NAG && NAG.trwa(); if (!el) return;
   el.className = t ? 'trwa' : '';
   if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b>' + miernik('n-poziom', NAG.mac() ? 'Ty' : '') + (NAG.mac() ? miernik('n-klient', 'Klient') : '') + '<span class="wsk" id="n-rada">' + e(radaNagrania()) + '</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
-  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> ' + (NAG.mac() ? 'Nagrywaj, gdy dzwonię' : 'Włączaj samo po kliknięciu numeru') + '</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || NAG.mac() ? '' : '<span class="wsk">Na słuchawkach i z zamianą na tekst nagrasz w aplikacji „CRM z nagrywaniem”.</span>');
+  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> ' + (NAG.mac() ? 'Nagrywaj, gdy dzwonię' : 'Włączaj samo po kliknięciu numeru') + '</label>' + (NAG.mac() ? '<label class="haczyk"><input type="checkbox" id="tekst-samo"' + (naTekstSamo() ? ' checked' : '') + '> Zamieniaj na tekst</label>' : '') + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || NAG.mac() ? '' : '<span class="wsk">Na słuchawkach i z zamianą na tekst nagrasz w aplikacji „CRM z nagrywaniem”.</span>');
   else el.innerHTML = '';
 }
 setInterval(function () {
@@ -524,7 +526,8 @@ function zapiszNagranie(n) {
   if (n.slychacKlienta === false) dymek('W nagraniu nie ma głosu klienta.');
   stan.wTle++; rysujNagranie();
   return NAG.base64(n.blob).then(function (a) { return api('nagranie', { klucz: n.klucz, audio: a, typ: n.blob.type, sekundy: n.sekundy, kiedy: n.kiedy }); }).then(function (w) {
-    NAG.usun(n.sesja); noweRozmowy(n.klucz, w);
+    NAG.usun(n.sesja); dodajAudio(w.id, n.blob); noweRozmowy(n.klucz, w);
+    if (NAG.mac() && !naTekstSamo()) { dymek('Nagranie zapisane, bez zamiany na tekst.'); return; }
     return naTekst(n.klucz, w.id, n.blob);
   }, function (b) { dymek('Nagranie zostało w przeglądarce, ale nie trafiło na Dysk. ' + b.message, 'Ponów', function () { zapiszNagranie(n); }); })
     .then(function () { stan.wTle--; rysujNagranie(); });
@@ -554,11 +557,12 @@ function widokNagran() {
     wczytajRozmowy(l.klucz).then(function () { if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') rysujTresc(); }, function (b) { dymek(b.message); });
     if (l.rozmow) return '<p class="czekaj">Wczytuję zapis rozmów…</p>'; r = [];
   }
-  return '<section><h2>Zapis rozmów</h2><p class="wsk">Trafia na koniec karty klienta w PDF. Przed wysłaniem rzuć okiem na liczby i nazwy, bo program czasem się myli.' + (telefonem ? ' Rozmowę nagrasz na komputerze, z telefonem na głośniku.' : '') + '</p>' +
+  return '<section><h2>Nagrania rozmów</h2><p class="wsk">Nagranie odsłuchasz tutaj, a tekst rozmowy trafia na koniec karty klienta w PDF. Przed wysłaniem rzuć okiem na liczby i nazwy, bo program czasem się myli.' + (telefonem ? ' Rozmowę nagrasz na komputerze, z telefonem na głośniku.' : '') + '</p>' +
     r.slice().reverse().map(function (x) {
-      return '<article class="rozm"><div class="pg"><b>' + e(kiedy(new Date(x.kiedy), true)) + (x.sekundy ? ', ' + czas(x.sekundy) : '') + '</b>' + (x.link ? '<a href="' + e(x.link) + '" target="_blank" rel="noopener">Posłuchaj</a>' : '') + '</div>' +
-        '<textarea data-zapis="' + e(x.id) + '" aria-label="Zapis rozmowy" placeholder="Jeszcze nieprzepisana">' + e(x.zapis) + '</textarea><div class="pomoc">' +
-        '<button data-a="zapis-popraw" data-id="' + e(x.id) + '">Zapisz poprawki</button>' + (x.link && !telefonem ? '<button data-a="na-tekst" data-id="' + e(x.id) + '">' + (x.zapis ? 'Przepisz od nowa' : 'Przepisz na tekst') + '</button>' : '') + '<button data-a="rozm-usun" data-id="' + e(x.id) + '">Usuń</button></div></article>'; }).join('') +
+      return '<article class="rozm"><div class="pg"><b>' + e(kiedy(new Date(x.kiedy), true)) + (x.sekundy ? ', ' + czas(x.sekundy) : '') + '</b>' + (x.link ? '<a href="' + e(x.link) + '" target="_blank" rel="noopener">plik na Dysku</a>' : '') + '</div>' +
+        (x.link ? '<div class="gra">' + (stan.audio[x.id] ? '<audio controls preload="metadata" src="' + e(stan.audio[x.id].u) + '"></audio><a class="przycisk" download="' + e('Rozmowa ' + l.imie + ' ' + dataPelna(new Date(x.kiedy)) + stan.audio[x.id].r) + '" href="' + e(stan.audio[x.id].u) + '">Pobierz</a>' : '<button data-a="graj" data-id="' + e(x.id) + '">Odsłuchaj nagranie</button>') + '</div>' : '') +
+        (x.zapis || !x.link ? '<textarea data-zapis="' + e(x.id) + '" aria-label="Zapis rozmowy">' + e(x.zapis) + '</textarea>' : '') + '<div class="pomoc">' +
+        (x.zapis || !x.link ? '<button data-a="zapis-popraw" data-id="' + e(x.id) + '">Zapisz poprawki</button>' : '') + (x.link && !telefonem ? '<button data-a="na-tekst" data-id="' + e(x.id) + '">' + (x.zapis ? 'Przepisz od nowa' : 'Przepisz na tekst') + '</button>' : '') + '<button data-a="rozm-usun" data-id="' + e(x.id) + '">Usuń</button></div></article>'; }).join('') +
     (r.length ? '' : '<p class="wsk">Nie ma jeszcze żadnej rozmowy.</p>') +
     '<form id="f-zapis"><label for="nowy-zapis">Wklej zapis innej rozmowy</label><textarea id="nowy-zapis" rows="3" placeholder="0:05 Karol: Dzień dobry…"></textarea><button class="glowny">Dołącz do karty</button></form></section>';
 }
@@ -636,6 +640,7 @@ document.addEventListener('click', function (z) {
   else if (a === 'nagr-usun') NAG.porzuc().then(function () { rysujNagranie(); dymek('Nagranie usunięte.'); });
   else if (a === 'odhacz') wykonaj(null, api('planOdhacz', { klucz: l.klucz }), 'Odhaczone.').then(function (w) { if (w) nastepny(); });
   else if (a === 'zapis-popraw') wykonaj(b, api('zapisRozmowy', { klucz: l.klucz, id: b.dataset.id, zapis: $('[data-zapis="' + b.dataset.id + '"]').value }), 'Zapis poprawiony.').then(function (w) { if (w) noweRozmowy(l.klucz, w); });
+  else if (a === 'graj') { b.disabled = true; b.textContent = 'Wczytuję nagranie…'; api('nagraniePlik', { id: b.dataset.id }).then(function (w) { dodajAudio(b.dataset.id, NAG.zBase64(w.audio, /webm|ogg/.test(w.typ) ? w.typ : 'audio/mp4')); if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') { rysujTresc(); var g = document.querySelector('audio[src="' + stan.audio[b.dataset.id].u + '"]'); if (g) g.play().catch(function () {}); } }).catch(function (x) { b.disabled = false; b.textContent = 'Odsłuchaj nagranie'; dymek(x.message); }); }
   else if (a === 'na-tekst') { b.disabled = true; b.textContent = 'Przepisuję…'; api('nagraniePlik', { id: b.dataset.id }).then(function (w) { return naTekst(l.klucz, b.dataset.id, NAG.zBase64(w.audio, w.typ)); }).catch(function (x) { dymek(x.message); }).then(function () { if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') rysujTresc(); }); }
   else if (a === 'rozm-usun') pokazOkno('Usunąć rozmowę?', '<p>Zniknie zapis, a nagranie trafi do kosza na Dysku.</p><p class="blad" id="o-blad"></p><div class="dalej"><button data-a="zamknij">Zostaw</button><button class="glowny" data-a="rozm-usun-tak" data-id="' + e(b.dataset.id) + '">Usuń</button></div>');
   else if (a === 'rozm-usun-tak') wykonaj(b, api('usunRozmowe', { id: b.dataset.id }), 'Usunięte.').then(function (w) { if (w) noweRozmowy(l.klucz, w); });
@@ -666,6 +671,7 @@ document.addEventListener('input', function (z) {
 document.addEventListener('change', function (z) {
   var t = z.target, l = lead();
   if (t.id === 'fStatus' || t.id === 'fBudzet' || t.id === 'fKm') { stan[t.id] = t.value; rysujListe(); }
+  else if (t.id === 'tekst-samo') schowek('msc.tekst', t.checked ? 'tak' : 'nie');
   else if (t.id === 'samo-nagr') schowek('msc.nagrywaj', t.checked ? 'tak' : 'nie');
   else if (t.id === 'status') wykonaj(null, api('status', { klucz: l.klucz, status: t.value }), 'Status zmieniony w arkuszu.');
   else if (t.dataset.ptaszek) wykonaj(null, api('ptaszek', { klucz: l.klucz, pole: t.dataset.ptaszek, wartosc: t.checked }));

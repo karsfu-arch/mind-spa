@@ -14,14 +14,19 @@
 
   /** Zapisy rozmów jako kolejne sekcje karty: po lewej czas i ewentualnie kto mówi, po prawej słowa. */
   function zapisy(rozmowy) {
-    return (rozmowy || []).filter(function (r) { return String(r.zapis || '').trim(); }).sort(function (a, b) { return a.kiedy < b.kiedy ? -1 : 1; }).map(function (r) {
+    var dwa = function (n) { return (n < 10 ? '0' : '') + n; };
+    var nagr = (rozmowy || []).filter(function (r) { return r.link; }).sort(function (a, b) { return a.kiedy < b.kiedy ? -1 : 1; }).map(function (r) {
+      var d = new Date(r.kiedy);
+      return [dwa(d.getDate()) + '.' + dwa(d.getMonth() + 1) + '.' + d.getFullYear() + ', ' + dwa(d.getHours()) + ':' + dwa(d.getMinutes()), Math.floor(r.sekundy / 60) + ' min ' + r.sekundy % 60 + ' s. Do odsłuchania w CRM, u tego klienta w zakładce „Nagrania”.'];
+    });
+    return (nagr.length ? [{ nr: '06', tytul: 'Nagrania rozmów', wiersze: nagr }] : []).concat((rozmowy || []).filter(function (r) { return String(r.zapis || '').trim(); }).sort(function (a, b) { return a.kiedy < b.kiedy ? -1 : 1; }).map(function (r) {
       var d = new Date(r.kiedy), dw = function (n) { return (n < 10 ? '0' : '') + n; };
-      return { nr: '06', zapis: true, tytul: 'Zapis rozmowy ' + dw(d.getDate()) + '.' + dw(d.getMonth() + 1) + '.' + d.getFullYear() + (r.kto ? ', dzwoni ' + r.kto : ''),
+      return { nr: nagr.length ? '07' : '06', zapis: true, tytul: 'Zapis rozmowy ' + dw(d.getDate()) + '.' + dw(d.getMonth() + 1) + '.' + d.getFullYear() + (r.kto ? ', dzwoni ' + r.kto : ''),
         wiersze: String(r.zapis).split('\n').map(function (l) {
           var m = /^\s*(\d+:\d\d(?::\d\d)?)\s+(?:([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?: \([^)]*\))?):\s+)?(.*)$/.exec(l);
           return m ? [m[1] + (m[2] ? '  ' + m[2] : ''), m[3]] : ['', l.trim()];
         }).filter(function (w) { return w[1]; }) };
-    });
+    }));
   }
 
   function tresc(karta, rozmowy) {
