@@ -87,7 +87,7 @@ window.CRM_NAGRANIE = (function () {
   var MAC = {
     moze: function () { return true; },
     zacznij: function (klucz, klient) { return doMaca('/nagraj', { klucz: klucz, klient: klient }).then(stan); },
-    zakoncz: function () { mac.trwa = false; return doMaca('/koniec', {}).then(function (w) { return w.nagranie && w.nagranie.sekundy ? zMaca(w.nagranie) : null; }); },
+    zakoncz: function () { mac.trwa = false; return doMaca('/koniec', {}).then(function (w) { if (w.nagranie && w.nagranie.bezRozmowy) throw new Error('Nikt nie odebrał, więc nagrania nie zapisuję.'); return w.nagranie && w.nagranie.sekundy ? zMaca(w.nagranie) : null; }); },
     porzuc: function () { mac.trwa = false; return doMaca('/porzuc', {}); },
     sekundy: function () { return Math.round(mac.sekundy || 0); },
     poziom: function () { return glosnosc(mac.ja); },
