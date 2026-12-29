@@ -491,7 +491,7 @@ function rysujNagranie() {
   var el = $('#nagranie'), t = NAG && NAG.trwa(); if (!el) return;
   el.className = t ? 'trwa' : '';
   if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b><span class="miernik" aria-hidden="true"><i id="n-poziom"></i></span><span class="wsk" id="n-rada">Telefon na głośnik, blisko komputera.</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
-  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> Włączaj samo po kliknięciu numeru</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '');
+  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> Włączaj samo po kliknięciu numeru</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || location.hostname === '127.0.0.1' ? '' : '<span class="wsk">Żeby rozmowa sama zamieniła się w tekst, otwórz CRM plikiem „CRM z nagrywaniem”.</span>');
   else el.innerHTML = '';
 }
 setInterval(function () {
@@ -519,7 +519,7 @@ function naTekst(klucz, id, blob) {
   return NAG.przepisz(blob).then(function (t) {
     if (!t) { dymek('W nagraniu nie słychać rozmowy.'); return; }
     return api('zapisRozmowy', { klucz: klucz, id: id, zapis: t }).then(function (w) { noweRozmowy(klucz, w); dymek('Rozmowa przepisana i dołączona do karty.'); });
-  }).catch(function (b) { dymek(b.brakProgramu ? 'Nagranie jest zapisane. Na tekst przepiszesz je, gdy włączysz „Przepisywanie rozmów” na Macu.' : b.message); });
+  }).catch(function (b) { dymek(b.brakProgramu ? 'Nagranie jest zapisane. Na tekst przepiszesz je w CRM otwartym plikiem „CRM z nagrywaniem” na Macu.' : b.message); });
 }
 function noweRozmowy(klucz, w) {
   stan.rozmowy[klucz] = w.rozmowy; podmien(w.lead);
