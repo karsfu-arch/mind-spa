@@ -91,7 +91,7 @@ function start() {
     stan.osoba = w.osoba; stan.leady = w.leady; stan.skrypt = w.skrypt; stan.statusy = w.statusy; stan.baza = w.baza;
     app.className = 'praca';
     app.innerHTML = '<aside id="lista"></aside><main id="lead"></main>';
-    rysujListe(); rysujLead(); odzyskajNagrania();
+    rysujListe(); rysujLead(); if (NAG) NAG.start().then(function () { rysujNagranie(); odzyskajNagrania(); });
     if (window.innerWidth >= 900) { var p = grupy()[0]; if (p) otworz(p.leady[0].klucz); }
     uzupelnijKm();
   }).catch(function (b) { if (stan.token || demo) app.innerHTML = '<div class="czekaj"><p>' + e(b.message) + '</p><button class="glowny" data-a="od-nowa">Spróbuj jeszcze raz</button></div>'; });
@@ -307,7 +307,7 @@ function rysujGlowe() {
   el.innerHTML = '<button class="wroc" data-a="lista">Lista</button>' +
     '<div class="kto"><div><h1>' + e(l.imie || 'Bez imienia') + '</h1>' + (l.pilne ? '<em class="pil">Pilne</em>' : '') +
     '<label class="status">Status <select id="status">' + op.map(function (s) { return '<option value="' + e(s) + '"' + (s === l.status ? ' selected' : '') + '>' + e(s ? duza(s.toLowerCase()) : 'Nowy') + '</option>'; }).join('') + '</select></label></div>' +
-    '<div class="tel">' + (t.link ? '<a class="dzwon" href="tel:' + e(t.link) + '">' + e(t.tekst) + '</a><div><button data-a="kopiuj" data-t="' + e(t.link) + '">Kopiuj numer</button><button data-a="sms">SMS</button>' : '<span class="brak">Brak telefonu</span><div>') + (l.mail ? '<button data-a="mail">E-mail</button>' : '') + '</div></div></div>' +
+    '<div class="tel">' + (t.link ? '<a class="dzwon" href="tel:' + e(t.link) + '">' + '<span>Zadzwoń</span> ' + e(t.tekst) + '</a><div><button data-a="kopiuj" data-t="' + e(t.link) + '">Kopiuj numer</button><button data-a="sms">SMS</button>' : '<span class="brak">Brak telefonu</span><div>') + (l.mail ? '<button data-a="mail">E-mail</button>' : '') + '</div></div></div>' +
     (odd ? '<p class="przyp' + (odd < new Date() - 6e5 ? ' zalegly' : '') + '"><b>' + (l.status === 'UMÓWIONA ROZMOWA' ? 'Umówiona rozmowa' : 'Zadzwonić') + ' ' + e(kiedy(odd, true)) + '</b>' + (l.oddzwonNotatka ? ' ' + e(l.oddzwonNotatka) : '') + '<button class="link" data-a="anuluj">usuń przypomnienie</button></p>' : '') +
     (naDzis(l) ? '<p class="przyp"><b>Na dziś, nr ' + l.plan.nr + '</b> ' + e(duza(l.plan.zadanie)) + '<button class="link" data-a="odhacz">odhacz bez rozmowy</button></p>' : '') +
     '<dl>' + fakty.map(function (f) { return '<div><dt>' + f[0] + '</dt><dd>' + e(f[1]) + (f[2] ? ' ' + f[2] : '') + '</dd></div>'; }).join('') + '</dl>' +
@@ -487,17 +487,25 @@ function oknoKm() {
 var NAG = window.CRM_NAGRANIE, telefonem = window.matchMedia && matchMedia('(pointer:coarse)').matches;
 function samoNagrywa() { return NAG && NAG.moze() && !telefonem && schowek('msc.nagrywaj') !== 'nie'; }
 function czas(s) { return Math.floor(s / 60) + ':' + dwa(s % 60); }
+function miernik(id, podpis) { return (podpis ? '<small>' + podpis + '</small>' : '') + '<span class="miernik" aria-hidden="true"><i id="' + id + '"></i></span>'; }
+function radaNagrania() {
+  var m = NAG.mac();
+  if (m && m.mikrofon === false) return 'Brak zgody na mikrofon. Ustawienia systemowe, Prywatność, Mikrofon.';
+  if (m) return m.rozmowa && m.sekundy > 25 && !m.slychacKlienta ? 'Nie słyszę klienta. Ustawienia systemowe, Prywatność, Nagrywanie dźwięku systemowego.' : m.rozmowa ? 'Skończy się samo, gdy się rozłączysz.' : 'Czekam na połączenie.';
+  return NAG.cisza() ? 'Mikrofon nic nie słyszy. Sprawdź, który mikrofon jest włączony.' : 'Telefon na głośnik, blisko komputera.';
+}
 function rysujNagranie() {
   var el = $('#nagranie'), t = NAG && NAG.trwa(); if (!el) return;
   el.className = t ? 'trwa' : '';
-  if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b><span class="miernik" aria-hidden="true"><i id="n-poziom"></i></span><span class="wsk" id="n-rada">Telefon na głośnik, blisko komputera.</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
-  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> Włączaj samo po kliknięciu numeru</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || location.hostname === '127.0.0.1' ? '' : '<span class="wsk">Żeby rozmowa sama zamieniła się w tekst, otwórz CRM plikiem „CRM z nagrywaniem”.</span>');
+  if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b>' + miernik('n-poziom', NAG.mac() ? 'Ty' : '') + (NAG.mac() ? miernik('n-klient', 'Klient') : '') + '<span class="wsk" id="n-rada">' + e(radaNagrania()) + '</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
+  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> ' + (NAG.mac() ? 'Nagrywaj, gdy dzwonię' : 'Włączaj samo po kliknięciu numeru') + '</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || NAG.mac() ? '' : '<span class="wsk">Na słuchawkach i z zamianą na tekst nagrasz w aplikacji „CRM z nagrywaniem”.</span>');
   else el.innerHTML = '';
 }
 setInterval(function () {
   var t = NAG && NAG.trwa(); if (!t) return;
-  var c = $('#n-czas'), p = $('#n-poziom'); if (c) c.textContent = czas(NAG.sekundy()); if (p) p.style.width = Math.round(NAG.poziom() * 100) + '%';
-  var r = $('#n-rada'), rada = NAG.cisza() ? 'Mikrofon nic nie słyszy. Sprawdź, który mikrofon jest włączony.' : 'Telefon na głośnik, blisko komputera.'; if (r && r.textContent !== rada) r.textContent = rada;
+  if (NAG.mac()) NAG.stan().then(function (s) { if (s.trwa && s.koniec) zakonczNagranie(); }, function (b) { NAG.mac().trwa = false; rysujNagranie(); dymek(b.message); });
+  var c = $('#n-czas'), p = $('#n-poziom'), k = $('#n-klient'); if (c) c.textContent = czas(NAG.sekundy()); if (p) p.style.width = Math.round(NAG.poziom() * 100) + '%'; if (k) k.style.width = Math.round(NAG.poziomKlienta() * 100) + '%';
+  var r = $('#n-rada'), rada = radaNagrania(); if (r && r.textContent !== rada) r.textContent = rada;
   if (NAG.sekundy() > 5400) zakonczNagranie();
 }, 250);
 function nagraj() {
@@ -505,9 +513,15 @@ function nagraj() {
   if (t) zakonczNagranie();
   NAG.zacznij(l.klucz, l.imie).then(rysujNagranie, function (b) { dymek(b.message); });
 }
+/** Aplikacja na Macu: jedno kliknięcie dzwoni przez iPhone'a i od razu nagrywa. */
+function zadzwon(l, numer) {
+  var t = NAG.trwa(), przed = t ? zakonczNagranie() : Promise.resolve();
+  przed.then(function () { return NAG.zadzwon(l.klucz, l.imie, numer, samoNagrywa()); }).then(rysujNagranie, function (b) { dymek(b.message); });
+}
 function zakonczNagranie() { return NAG.zakoncz().then(function (n) { rysujNagranie(); if (n) return zapiszNagranie(n); }, function (b) { rysujNagranie(); dymek(b.message); }); }
 function zapiszNagranie(n) {
   if (n.sekundy < 3) { NAG.usun(n.sesja); return Promise.resolve(); }
+  if (n.slychacKlienta === false) dymek('W nagraniu nie ma głosu klienta.');
   stan.wTle++; rysujNagranie();
   return NAG.base64(n.blob).then(function (a) { return api('nagranie', { klucz: n.klucz, audio: a, typ: n.blob.type, sekundy: n.sekundy, kiedy: n.kiedy }); }).then(function (w) {
     NAG.usun(n.sesja); noweRozmowy(n.klucz, w);
@@ -516,10 +530,10 @@ function zapiszNagranie(n) {
     .then(function () { stan.wTle--; rysujNagranie(); });
 }
 function naTekst(klucz, id, blob) {
-  return NAG.przepisz(blob).then(function (t) {
+  return NAG.przepisz(blob, stan.osoba).then(function (t) {
     if (!t) { dymek('W nagraniu nie słychać rozmowy.'); return; }
     return api('zapisRozmowy', { klucz: klucz, id: id, zapis: t }).then(function (w) { noweRozmowy(klucz, w); dymek('Rozmowa przepisana i dołączona do karty.'); });
-  }).catch(function (b) { dymek(b.brakProgramu ? 'Nagranie jest zapisane. Na tekst przepiszesz je w CRM otwartym plikiem „CRM z nagrywaniem” na Macu.' : b.message); });
+  }).catch(function (b) { dymek(b.brakProgramu ? 'Nagranie jest zapisane. Na tekst przepiszesz je w aplikacji „CRM z nagrywaniem” na Macu.' : b.message); });
 }
 function noweRozmowy(klucz, w) {
   stan.rozmowy[klucz] = w.rozmowy; podmien(w.lead);
@@ -540,7 +554,7 @@ function widokNagran() {
     wczytajRozmowy(l.klucz).then(function () { if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') rysujTresc(); }, function (b) { dymek(b.message); });
     if (l.rozmow) return '<p class="czekaj">Wczytuję zapis rozmów…</p>'; r = [];
   }
-  return '<section><h2>Zapis rozmów</h2><p class="wsk">Trafia na koniec karty klienta w PDF. Program nie podpisuje, kto mówi, więc przed wysłaniem rzuć okiem na liczby i nazwy.' + (telefonem ? ' Rozmowę nagrasz na komputerze, z telefonem na głośniku.' : '') + '</p>' +
+  return '<section><h2>Zapis rozmów</h2><p class="wsk">Trafia na koniec karty klienta w PDF. Przed wysłaniem rzuć okiem na liczby i nazwy, bo program czasem się myli.' + (telefonem ? ' Rozmowę nagrasz na komputerze, z telefonem na głośniku.' : '') + '</p>' +
     r.slice().reverse().map(function (x) {
       return '<article class="rozm"><div class="pg"><b>' + e(kiedy(new Date(x.kiedy), true)) + (x.sekundy ? ', ' + czas(x.sekundy) : '') + '</b>' + (x.link ? '<a href="' + e(x.link) + '" target="_blank" rel="noopener">Posłuchaj</a>' : '') + '</div>' +
         '<textarea data-zapis="' + e(x.id) + '" aria-label="Zapis rozmowy" placeholder="Jeszcze nieprzepisana">' + e(x.zapis) + '</textarea><div class="pomoc">' +
@@ -600,7 +614,9 @@ function nastepny() {
 }
 
 document.addEventListener('click', function (z) {
-  if (z.target.closest('a.dzwon') && samoNagrywa()) nagraj();
+  var tel = z.target.closest('a.dzwon');
+  if (tel && NAG && NAG.mac()) { z.preventDefault(); zadzwon(lead(), tel.getAttribute('href').slice(4)); }
+  else if (tel && samoNagrywa()) nagraj();
   var b = z.target.closest('[data-a]'); if (!b) { if (z.target === okno) zamknij(); return; }
   var a = b.dataset.a, l = lead();
   if (a === 'otworz') otworz(b.dataset.k);

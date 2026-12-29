@@ -1,7 +1,9 @@
-/* Nagrywanie rozmowy mikrofonem komputera (telefon na głośniku) i przepisywanie jej na tekst programem na tym samym Macu.
+/* Nagrywanie rozmów, na dwa sposoby:
+   1. W aplikacji „CRM z nagrywaniem” na Macu (adres 127.0.0.1): dzwoni przez Telefon i nagrywa obie strony osobno, także w słuchawkach.
+   2. W zwykłej przeglądarce: mikrofonem komputera, z telefonem na głośniku, bez zamiany na tekst.
    Co 5 sekund kawałek nagrania ląduje w przeglądarce, więc zamknięta karta albo brak internetu nie kasuje rozmowy. */
 window.CRM_NAGRANIE = (function () {
-  var PROGRAM = 'http://127.0.0.1:47811', n = null;
+  var n = null, mac = null;
 
   function moze() { return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
   // webm pierwszy: oddaje kawałki na bieżąco. mp4 w Chrome trzyma je do końca, a raz wyszedł z niego pusty plik.
@@ -69,15 +71,47 @@ window.CRM_NAGRANIE = (function () {
   /** Po 8 sekundach zupełnej ciszy coś jest nie tak z mikrofonem. */
   function cisza() { return !!n && !!n.a && sekundy() > 8 && n.slychac < 0.12; }
 
+  /* ---------- aplikacja na Macu ---------- */
+  function doMaca(co, dane) {
+    return fetch(co, dane ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dane) } : {}).then(function (r) { return r.json(); }, function () { throw new Error('Aplikacja „CRM z nagrywaniem” jest zamknięta. Otwórz ją jeszcze raz.'); })
+      .then(function (w) { if (w.blad) throw new Error(w.blad); return w; });
+  }
+  /** Sprawdza raz, czy CRM jest otwarty w aplikacji. */
+  function start() {
+    if (location.hostname !== '127.0.0.1') return Promise.resolve(false);
+    return doMaca('/stan').then(function (w) { mac = w.nagrywarka ? w : null; return !!mac; }, function () { return false; });
+  }
+  function stan() { return doMaca('/stan').then(function (w) { return mac = w; }); }
+  function zadzwon(klucz, klient, numer, nagraj) { return doMaca('/zadzwon', { klucz: klucz, klient: klient, numer: numer, nagraj: nagraj }).then(stan); }
+  function zMaca(d) { return fetch('/nagranie/' + d.id).then(function (r) { return r.blob(); }).then(function (b) { return { sesja: d.id, klucz: d.klucz, klient: d.klient, kiedy: d.kiedy, sekundy: d.sekundy, slychacKlienta: d.slychacKlienta, blob: new Blob([b], { type: 'audio/mp4' }) }; }); }
+  var MAC = {
+    moze: function () { return true; },
+    zacznij: function (klucz, klient) { return doMaca('/nagraj', { klucz: klucz, klient: klient }).then(stan); },
+    zakoncz: function () { mac.trwa = false; return doMaca('/koniec', {}).then(function (w) { return w.nagranie && w.nagranie.sekundy ? zMaca(w.nagranie) : null; }); },
+    porzuc: function () { mac.trwa = false; return doMaca('/porzuc', {}); },
+    sekundy: function () { return Math.round(mac.sekundy || 0); },
+    poziom: function () { return glosnosc(mac.ja); },
+    poziomKlienta: function () { return glosnosc(mac.klient); },
+    cisza: function () { return false; },
+    niezapisane: function () { return doMaca('/niezapisane').then(function (w) { return Promise.all(w.nagrania.map(zMaca)); }).catch(function () { return []; }); },
+    usun: function (id) { return doMaca('/usun', { id: id }).catch(function () {}); },
+    trwa: function () { return mac.trwa ? { klucz: mac.klucz, klient: mac.imie } : null; }
+  };
+  function glosnosc(rms) { return Math.max(0, Math.min(1, (20 * Math.log10((rms || 0) + 1e-6) + 60) / 50)); }
+
   /* ---------- dźwięk na tekst ---------- */
-  function przepisz(blob) {
-    return fetch(PROGRAM + '/przepisz', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/mp4' }, body: blob })
+  function przepisz(blob, ja) {
+    if (!mac) return Promise.reject(Object.assign(new Error('Tekst powstaje w aplikacji na Macu.'), { brakProgramu: true }));
+    return fetch('/przepisz?ja=' + encodeURIComponent(ja || ''), { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/mp4' }, body: blob })
       .then(function (r) { return r.json(); }, function () { var b = new Error('Program do przepisywania nie działa.'); b.brakProgramu = true; throw b; })
       .then(function (w) { if (w.blad) throw new Error(w.blad); return w.zapis; });
   }
   function base64(blob) { return new Promise(function (ok, zle) { var f = new FileReader(); f.onload = function () { ok(String(f.result).split('base64,')[1] || ''); }; f.onerror = zle; f.readAsDataURL(blob); }); }
   function zBase64(t, typ) { var b = atob(t), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type: typ }); }
 
-  return { moze: moze, zacznij: zacznij, zakoncz: zakoncz, porzuc: porzuc, sekundy: sekundy, poziom: poziom, cisza: cisza, przepisz: przepisz, base64: base64, zBase64: zBase64, niezapisane: niezapisane, usun: usun,
+  var WEB = { moze: moze, zacznij: zacznij, zakoncz: zakoncz, porzuc: porzuc, sekundy: sekundy, poziom: poziom, cisza: cisza, niezapisane: niezapisane, usun: usun,
     trwa: function () { return n ? { klucz: n.klucz, klient: n.klient } : null; } };
+  var w = { start: start, stan: stan, zadzwon: zadzwon, przepisz: przepisz, base64: base64, zBase64: zBase64, poziomKlienta: MAC.poziomKlienta, mac: function () { return mac; } };
+  Object.keys(WEB).forEach(function (k) { w[k] = function () { return (mac ? MAC : WEB)[k].apply(null, arguments); }; });
+  return w;
 })();
