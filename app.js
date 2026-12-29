@@ -491,7 +491,7 @@ function miernik(id, podpis) { return (podpis ? '<small>' + podpis + '</small>' 
 function radaNagrania() {
   var m = NAG.mac();
   if (m && m.mikrofon === false) return 'Brak zgody na mikrofon. Ustawienia systemowe, Prywatność, Mikrofon.';
-  if (m) return m.rozmowa && m.sekundy > 25 && !m.slychacKlienta ? 'Nie słyszę klienta. Ustawienia systemowe, Prywatność, Nagrywanie dźwięku systemowego.' : m.rozmowa ? 'Skończy się samo, gdy się rozłączysz.' : 'Czekam na połączenie.';
+  if (m) return m.rozmowa && m.sekundy > 25 && !m.slychacKlienta ? 'Nie słyszę klienta. Ustawienia systemowe, Prywatność, Nagrywanie dźwięku systemowego.' : m.rozmowa ? 'Skończy się samo, gdy się rozłączysz. Mów w pobliżu Maca.' : 'Czekam na połączenie.';
   return NAG.cisza() ? 'Mikrofon nic nie słyszy. Sprawdź, który mikrofon jest włączony.' : 'Telefon na głośnik, blisko komputera.';
 }
 function rysujNagranie() {
