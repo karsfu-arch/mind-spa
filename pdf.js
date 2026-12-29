@@ -12,25 +12,37 @@
     return s && !/\((P|PR|U)\)\.?$/.test(t) ? t + ' (' + s + ')' : t;
   }
 
-  function tresc(karta) {
+  /** Zapisy rozmów jako kolejne sekcje karty: po lewej czas i ewentualnie kto mówi, po prawej słowa. */
+  function zapisy(rozmowy) {
+    return (rozmowy || []).filter(function (r) { return String(r.zapis || '').trim(); }).sort(function (a, b) { return a.kiedy < b.kiedy ? -1 : 1; }).map(function (r) {
+      var d = new Date(r.kiedy), dw = function (n) { return (n < 10 ? '0' : '') + n; };
+      return { nr: '06', zapis: true, tytul: 'Zapis rozmowy ' + dw(d.getDate()) + '.' + dw(d.getMonth() + 1) + '.' + d.getFullYear() + (r.kto ? ', dzwoni ' + r.kto : ''),
+        wiersze: String(r.zapis).split('\n').map(function (l) {
+          var m = /^\s*(\d+:\d\d(?::\d\d)?)\s+(?:([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?: \([^)]*\))?):\s+)?(.*)$/.exec(l);
+          return m ? [m[1] + (m[2] ? '  ' + m[2] : ''), m[3]] : ['', l.trim()];
+        }).filter(function (w) { return w[1]; }) };
+    });
+  }
+
+  function tresc(karta, rozmowy) {
     var w = function (id) { return String(karta[id] && karta[id].w || '').trim(); };
     return {
       tytul: 'KARTA KLIENTA | MIND & SPA',
       podtytul: [w('klient'), w('rodzaj') || 'Sauna', (w('etap') || 'Po pierwszej rozmowie').split(/[.,]/)[0]].filter(Boolean).join(' • '),
       sekcje: CRM_SEKCJE.map(function (s) {
         return { nr: s.nr, tytul: s.tytul, wiersze: s.pola.map(function (p) { return [p.e, wartosc(p, karta[p.id])]; }) };
-      }),
+      }).concat(zapisy(rozmowy)),
       uwaga: 'Statusy: P potwierdzone, PR preferencja klienta, U do ustalenia. Dane z formularza nie zostały jeszcze potwierdzone, chyba że zaznaczono P.'
     };
   }
 
   /** Zwraca dokument jsPDF. Rozmiary w milimetrach. */
-  function pdf(karta) {
-    var J = window.jspdf.jsPDF, d = new J({ unit: 'mm', format: 'a4', compress: true }), t = tresc(karta);
+  function pdf(karta, rozmowy) {
+    var J = window.jspdf.jsPDF, d = new J({ unit: 'mm', format: 'a4', compress: true }), t = tresc(karta, rozmowy), uwaga = false;
     d.addFileToVFS('z.ttf', CRM_CZCIONKI.zwykla); d.addFont('z.ttf', 'Deja', 'normal');
     d.addFileToVFS('g.ttf', CRM_CZCIONKI.gruba); d.addFont('g.ttf', 'Deja', 'bold');
     d.setProperties({ title: 'Karta klienta', creator: 'Mind & Spa CRM' });
-    var L = 18, P = 192, KOL = 52, DOL = 280, y = 22, MM = 0.3528;
+    var L = 18, P = 192, DOL = 280, y = 22, MM = 0.3528;
     var zielony = [47, 74, 62], tusz = [34, 40, 37], szary = [110, 120, 114];
     function pismo(styl, pt, kolor) { d.setFont('Deja', styl); d.setFontSize(pt); d.setTextColor(kolor[0], kolor[1], kolor[2]); }
     // Znaki spoza osadzonej czcionki (np. emotikony wklejone z wiadomości) zamieniamy, żeby nie psuły wiersza.
@@ -42,7 +54,15 @@
     d.splitTextToSize(czysty(t.podtytul), P - L).forEach(function (l) { d.text(l, L, y); y += 4.6; });
     y += 4;
 
+    function stopka() {
+      if (uwaga) return; uwaga = true;
+      strona(12); pismo('normal', 8, szary);
+      d.splitTextToSize(t.uwaga, P - L).forEach(function (l) { d.text(l, L, y + 2); y += 4; });
+    }
     t.sekcje.forEach(function (s) {
+      // Karta zostaje zwarta, a zapis każdej rozmowy zaczyna się od nowej strony.
+      if (s.zapis) { stopka(); d.addPage(); y = 20; }
+      var KOL = s.zapis ? 34 : 52;
       strona(26);
       pismo('bold', 12, zielony); d.text(s.nr + '  ' + s.tytul, L, y + 4); y += 7;
       d.setDrawColor(47, 74, 62); d.setLineWidth(0.4); d.line(L, y, P, y);
@@ -62,9 +82,7 @@
       });
       y += 6;
     });
-    strona(12);
-    pismo('normal', 8, szary);
-    d.splitTextToSize(t.uwaga, P - L).forEach(function (l) { d.text(l, L, y + 2); y += 4; });
+    stopka();
 
     var ile = d.getNumberOfPages();
     for (var n = 1; n <= ile; n++) {
@@ -77,6 +95,6 @@
 
   window.CRM_KARTA = {
     statusy: STATUSY, tresc: tresc, pdf: pdf,
-    base64: function (karta) { return pdf(karta).output('datauristring').split('base64,')[1]; }
+    base64: function (karta, rozmowy) { return pdf(karta, rozmowy).output('datauristring').split('base64,')[1]; }
   };
 })();

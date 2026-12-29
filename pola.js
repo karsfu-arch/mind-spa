@@ -5,7 +5,8 @@
             gdy: kiedy pokazać grupę (w = funkcja zwracająca treść pola)
    sam    = opcje, które wykluczają wszystkie pozostałe
    drewno = lista gatunków: S ściany i sufit, L ławki i oparcia
-   po     = w skrypcie pole pokazuje się zaraz po wskazanym polu */
+   po     = w skrypcie pole pokazuje się zaraz po wskazanym polu
+   rozpisz = przycisk, który wstawia osobny wiersz na każde pomieszczenie z pola „Zakres pomieszczeń” */
 
 /* Gatunki z przewodnika Mind & Spa. k = odcień, r = gdzie wolno, konf = gdzie jest w konfiguratorze
    (reszta: „sprawdzimy u dostawcy”), b = barwa poglądowa kropki. */
@@ -37,12 +38,22 @@ window.CRM_SEKCJE = [
   ] },
   { nr: '02', tytul: 'Wymiary i warunki montażu', pola: [
     { id: 'rodzaj', e: 'Rodzaj sauny', dom: 'P', wybory: [{ jeden: true, o: ['Ogrodowa, wolnostojąca', 'Na tarasie', 'W istniejącym budynku', 'Kompleks spa'] }] },
-    { id: 'wymiary', e: 'Wymiary', dom: 'P', p: 'długość × szerokość × wysokość, z jednostką', wybory: [
+    { id: 'wymiary', e: 'Wymiary', dom: 'P', p: 'Z zewnątrz: długość × szerokość × wysokość, z jednostką', wybory: [
       { g: 'Zewnętrzne', jeden: true, o: ['Kompakt 200 × 200 cm (2–3 osoby)', 'Komfort 240 × 240 cm (około 4 osób)', 'Rodzinna 300 × 240 cm (5–6 osób)', 'Własne wymiary'] },
       { g: 'Wysokość', jeden: true, o: ['wysokość bez ograniczeń', 'wysokość ograniczona'] }] },
     { id: 'zakres', e: 'Zakres pomieszczeń', dom: 'P', wybory: [
       { g: 'W środku', o: ['Sauna', 'przedsionek', 'przebieralnia', 'wypoczywalnia', 'prysznic', 'WC'] },
-      { g: 'Na zewnątrz', o: ['taras', 'zadaszenie', 'balia', 'jacuzzi', 'schładzanie'] }] },
+      { g: 'Na zewnątrz', o: ['taras', 'zadaszenie'] }] },
+    { id: 'pomieszczenia', e: 'Wymiary pomieszczeń', dom: 'P', po: 'zakres', rozpisz: true, p: 'Każde osobno, np. Sauna: 240 × 240 × 210 cm', wybory: [
+      { g: 'Gdy nie wie', o: ['wymiary wewnątrz mamy zaproponować'] }] },
+    { id: 'uklad', e: 'Układ i przeznaczenie', dom: 'P', po: 'zakres', p: 'Co jest obok czego i do czego służy każde pomieszczenie', wybory: [
+      { g: 'Wejście', jeden: true, o: ['wejście z przodu', 'wejście z boku', 'wejście przez przedsionek'] },
+      { g: 'Przejścia', jeden: true, o: ['pomieszczenia połączone w środku', 'osobne wejścia z zewnątrz'] },
+      { g: 'Na później', o: ['chce móc coś dobudować'] }] },
+    { id: 'wyposazenie', e: 'Dodatkowe wyposażenie', dom: 'P', po: 'zakres', sam: ['Nic dodatkowego'], p: 'Balia, schładzanie, meble: co, ile i jakie', wybory: [
+      { g: 'Do wody', o: ['Balia', 'jacuzzi', 'strefa schładzania', 'prysznic zewnętrzny'] },
+      { g: 'Inne', o: ['meble do wypoczynku', 'wieszaki i półki', 'Nic dodatkowego'] },
+      { g: 'Kto daje', jeden: true, o: ['wycenia Mind & Spa', 'klient ma już własne'] }] },
     { id: 'podloze', e: 'Podłoże', dom: 'P', wybory: [
       { g: 'Stan', jeden: true, o: ['Gotowe: płyta betonowa', 'Gotowe: kostka', 'Gotowe: bloczki lub stopy', 'Trawnik, nic nie przygotowane'] },
       { g: 'Kto zrobi', jeden: true, o: ['przygotuje klient', 'klient prosi o wycenę przygotowania'] }] },
@@ -112,21 +123,24 @@ window.CRM_SEKCJE = [
       { g: 'Na zewnątrz', o: ['przy wejściu', 'elewacja', 'taras'] },
       { g: 'Dodatki', o: ['audio', 'kamienie solne', 'akcesoria'] }] },
     { id: 'budzet', e: 'Budżet', dom: 'P', wybory: [
-      { g: 'Kwota', jeden: true, o: ['brutto', 'netto'] },
-      { g: 'Transport', jeden: true, o: ['z transportem', 'bez transportu'] },
-      { g: 'Miejsce', jeden: true, o: ['z przygotowaniem miejsca', 'bez przygotowania miejsca'] }] },
+      { g: 'Kwota', jeden: true, o: ['brutto', 'netto'] }] },
+    { id: 'budzet_zakres', e: 'Co obejmuje budżet', dom: 'P', po: 'budzet', p: 'Co dokładnie ma się zmieścić w tej kwocie, a co klient płaci osobno', wybory: [
+      { g: 'Obiekt', jeden: true, o: ['Sama sauna', 'sauna z pozostałymi pomieszczeniami'] },
+      { g: 'W kwocie', o: ['transport', 'montaż', 'przygotowanie podłoża', 'przyłącze elektryczne', 'balia lub jacuzzi', 'oświetlenie i dodatki'] }] },
+    { id: 'oczekiwania', e: 'Oczekiwania klienta', dom: 'P', p: 'Jego słowami: co musi być, czego nie chce, na czym się wzoruje', wybory: [
+      { o: ['bez szczególnych oczekiwań'] }] },
     { id: 'uwagi', e: 'Dodatkowe uwagi', dom: '', bezStatusu: true, p: 'Dwa priorytety klienta, kto jeszcze decyduje', wybory: [
       { g: 'Priorytety', o: ['ważny komfort', 'ważny wygląd', 'ważna prosta obsługa', 'ważne mało konserwacji', 'ważny termin', 'ważny budżet'] },
       { g: 'Decyzja', jeden: true, o: ['decyduje samodzielnie', 'decyduje z drugą osobą'] }] }
   ] },
   { nr: '04', tytul: 'Do weryfikacji przed wyceną', pola: [
-    { id: 'v_wymiary', e: 'Wymiary i układ', v: ['rodzaj', 'wymiary', 'zakres', 'uzytkowanie'] },
+    { id: 'v_wymiary', e: 'Wymiary i układ', v: ['rodzaj', 'wymiary', 'zakres', 'pomieszczenia', 'uklad', 'uzytkowanie'] },
     { id: 'v_podloze', e: 'Podłoże', v: ['podloze'] },
     { id: 'v_dostawa', e: 'Dostawa', v: ['dojazd', 'miejscowosc'] },
     { id: 'v_piec', e: 'Piec i IR', v: ['typ', 'ogrzewanie', 'sterowanie', 'zasilanie'] },
     { id: 'v_materialy', e: 'Materiały i szkło', v: ['wnetrze', 'drewno_scian', 'drewno_lawek', 'podloga', 'zewnatrz', 'przeszklenia', 'lawki'] },
-    { id: 'v_wyposazenie', e: 'Wyposażenie', v: ['oswietlenie'] },
-    { id: 'v_realizacja', e: 'Realizacja', v: ['termin', 'budzet'] },
+    { id: 'v_wyposazenie', e: 'Wyposażenie', v: ['wyposazenie', 'oswietlenie'] },
+    { id: 'v_realizacja', e: 'Realizacja', v: ['termin', 'budzet', 'budzet_zakres', 'oczekiwania'] },
     { id: 'v_zdjecia', e: 'Zdjęcia / szkic', v: ['materialy'] }
   ] },
   // Konkrety dla zespołu: co przygotować, na czyj koszt i kiedy wracamy do klienta.
@@ -149,8 +163,34 @@ window.CRM_BRAKI = {
   typ: 'typ sauny', ogrzewanie: 'rodzaj pieca, dobór mocy do kubatury', sterowanie: 'sterownik i miejsce panelu', zasilanie: 'przyłącze, odległość od rozdzielnicy, zabezpieczenia',
   wnetrze: 'drewno wewnątrz: jasne czy ciemne', drewno_scian: 'gatunek na ściany', drewno_lawek: 'gatunek na ławki', podloga: 'podłoga: gres czy podest',
   zewnatrz: 'materiał elewacji', przeszklenia: 'zakres przeszkleń i rodzaj szkła', lawki: 'układ ławek',
-  oswietlenie: 'oświetlenie i dodatki', termin: 'termin', budzet: 'budżet brutto czy netto i co obejmuje', materialy: 'poprosić klienta o zdjęcia i szkic'
+  pomieszczenia: 'wymiary każdego pomieszczenia', uklad: 'układ i przeznaczenie pomieszczeń', wyposazenie: 'balia, schładzanie i inne wyposażenie',
+  budzet_zakres: 'co obejmuje budżet', oczekiwania: 'oczekiwania klienta',
+  oswietlenie: 'oświetlenie i dodatki', termin: 'termin', budzet: 'budżet brutto czy netto', materialy: 'poprosić klienta o zdjęcia i szkic'
 };
+
+/* Bez tych odpowiedzi zespół nie zrobi wyceny i musiałby dzwonić drugi raz. */
+window.CRM_DO_WYCENY = [
+  ['wymiary', 'wymiary z zewnątrz'], ['pomieszczenia', 'wymiary każdego pomieszczenia'], ['uklad', 'układ pomieszczeń i do czego służą'],
+  ['wyposazenie', 'dodatkowe wyposażenie, np. balia czy schładzanie'], ['budzet', 'budżet: kwota, brutto czy netto'], ['budzet_zakres', 'co dokładnie obejmuje budżet'],
+  ['oczekiwania', 'czego klient oczekuje'], ['wnetrze', 'jakie drewno w środku: jasne, ciemne czy dwie wyceny'],
+  ['wyslac', 'co wysłać klientowi'], ['platne', 'czy robimy to w ramach oferty, czy odpłatnie'], ['kontakt', 'kiedy wracasz do klienta']
+];
+
+/* Pomieszczenia z pola „Zakres” i ich wymiary w polu „Wymiary pomieszczeń”. */
+window.CRM_POKOJE = (function () {
+  var P = [['Sauna', 'saun'], ['Przedsionek', 'przedsion'], ['Przebieralnia', 'przebieraln'], ['Wypoczywalnia', 'wypoczywaln'], ['Prysznic', 'pryszni'], ['WC', 'wc|toalet|łazienk'], ['Taras', 'taras'], ['Zadaszenie', 'zadasz']];
+  // Sauna jest zawsze, reszta tylko wtedy, gdy klient ją wymienił.
+  function wZakresie(zakres) { return P.filter(function (p, i) { return !i || new RegExp('(^|[^a-ząćęłńóśźż])(' + p[1] + ')', 'i').test(zakres); }); }
+  function bezWymiaru(zakres, t) {
+    if (/mamy zaproponować/i.test(t)) return [];
+    return wZakresie(zakres).filter(function (p) { return !new RegExp('(' + p[1] + ')[^\\n;\\d]{0,30}\\d', 'i').test(t); }).map(function (p) { return p[0]; });
+  }
+  function rozpisz(zakres, t) {
+    var nowe = wZakresie(zakres).filter(function (p) { return !new RegExp(p[1], 'i').test(t); }).map(function (p) { return p[0] + ': '; });
+    return [t.trim()].concat(nowe).filter(Boolean).join('\n');
+  }
+  return { bezWymiaru: bezWymiaru, rozpisz: rozpisz };
+})();
 
 /* Wybory działają na zwykłym tekście pola, więc można je mieszać z własnymi słowami i nic nie ginie. */
 window.CRM_WYBOR = (function () {

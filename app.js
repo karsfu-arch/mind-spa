@@ -56,7 +56,7 @@ function terminSlownie(d) { return DNI[d.getDay()] + ' ' + dataPelna(d) + ', ' +
 function doPola(d) { return d.getFullYear() + '-' + dwa(d.getMonth() + 1) + '-' + dwa(d.getDate()) + 'T' + godzina(d); }
 
 /* ---------- łączność ---------- */
-var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null, gatunki: {} };
+var stan = { token: schowek('msc.token') || '', osoba: '', leady: [], skrypt: null, statusy: [], baza: '', wybrany: '', widok: 'dzis', szukaj: '', fStatus: '', fBudzet: '', fKm: '', etap: 0, zakladka: 'rozmowa', karta: {}, zapis: '', termin: null, gatunki: {}, rozmowy: {}, wTle: 0 };
 var demo = !window.CRM_API;
 
 function api(akcja, dane) {
@@ -91,7 +91,7 @@ function start() {
     stan.osoba = w.osoba; stan.leady = w.leady; stan.skrypt = w.skrypt; stan.statusy = w.statusy; stan.baza = w.baza;
     app.className = 'praca';
     app.innerHTML = '<aside id="lista"></aside><main id="lead"></main>';
-    rysujListe(); rysujLead();
+    rysujListe(); rysujLead(); odzyskajNagrania();
     if (window.innerWidth >= 900) { var p = grupy()[0]; if (p) otworz(p.leady[0].klucz); }
     uzupelnijKm();
   }).catch(function (b) { if (stan.token || demo) app.innerHTML = '<div class="czekaj"><p>' + e(b.message) + '</p><button class="glowny" data-a="od-nowa">Spróbuj jeszcze raz</button></div>'; });
@@ -105,19 +105,30 @@ function nowe(l) { return !l.status && !l.oddzwon; }
 function umowionyWArkuszu(l) { return !l.oddzwon && /^(DO ODDZWONIENIA|UMÓWIONA ROZMOWA|PONOWNY KONTAKT)/i.test(l.status); }
 // Zielony wiersz w arkuszu = pilny. Schodzi z grupy, gdy ma termin telefonu, gotową kartę albo sprawa jest zamknięta.
 function pilny(l) { return l.pilne && !l.kartaLink && !l.ptaszki.umowa && !l.ptaszki.sprzedaz && !/^(REZYGNACJA|WYSŁANA WYCENA)$/.test(l.status); }
+/** Lista na dziś: osoba zostaje na niej, także następnego dnia, dopóki nie wpiszesz wyniku rozmowy. */
+function dzienISO(d) { return d.getFullYear() + '-' + dwa(d.getMonth() + 1) + '-' + dwa(d.getDate()); }
+function naDzis(l) { return !!l.plan && !l.plan.zrobione && l.plan.dzien <= dzienISO(new Date()); }
+function wgPlanu(a, b) { return a.plan.dzien < b.plan.dzien ? -1 : a.plan.dzien > b.plan.dzien ? 1 : a.plan.nr - b.plan.nr; }
+function postepPlanu() {
+  var t = dzienISO(new Date()), w = stan.leady.filter(function (l) { return l.plan && (naDzis(l) || (l.plan.zrobione && dzienISO(new Date(l.plan.zrobione)) === t)); });
+  var z = w.filter(function (l) { return l.plan.zrobione; }).length;
+  return z ? 'zrobione ' + z + ' z ' + w.length : '';
+}
 function wgDaty(a, b) { return (data(b.data) || 0) - (data(a.data) || 0) || b.wiersz - a.wiersz; }
 function wgOddzwonienia(a, b) { return new Date(a.oddzwon) - new Date(b.oddzwon); }
 
 function grupy() {
-  var t = new Date(), pil = [], zal = [], dzis = [], poz = [], now = [], pon = [], ark = [];
+  var t = new Date(), plan = [], pil = [], zal = [], dzis = [], poz = [], now = [], pon = [], ark = [];
   stan.leady.forEach(function (l) {
-    if (l.oddzwon) { var d = new Date(l.oddzwon); (d < t - 6e5 ? zal : ileDni(d) <= 0 ? dzis : poz).push(l); }
+    if (naDzis(l)) plan.push(l);
+    else if (l.oddzwon) { var d = new Date(l.oddzwon); (d < t - 6e5 ? zal : ileDni(d) <= 0 ? dzis : poz).push(l); }
     else if (pilny(l)) pil.push(l);
     else if (umowionyWArkuszu(l)) ark.push(l);
     else if (nowe(l)) now.push(l);
     else if (l.status === 'NIE ODEBRAŁ' && proby(l) < 3) pon.push(l);
   });
   return [
+    { id: 'plan', t: 'Na dziś', dop: postepPlanu(), leady: plan.sort(wgPlanu) },
     { id: 'pilne', t: 'Pilne', leady: pil.sort(function (a, b) { return proby(a) - proby(b) || wgDaty(a, b); }) },
     { id: 'zalegle', t: 'Zaległe telefony', leady: zal.sort(wgOddzwonienia) },
     { id: 'dzis', t: 'Dzwonisz dziś', leady: dzis.sort(wgOddzwonienia) },
@@ -136,26 +147,26 @@ function pasuje(l) {
   if (stan.fKm && !(l.km !== null && l.km <= Number(stan.fKm))) return false;
   return true;
 }
-function wierszListy(l, powtorki, wPilnych) {
+function wierszListy(l, powtorki, grupa) {
   var d = l.oddzwon && new Date(l.oddzwon), t = new Date(), spoz = d && d < t - 6e5;
   var prawy = d ? '<time class="' + (spoz ? 'zalegly' : 'plan') + '">' + e(ileDni(d) === 0 ? godzina(d) : kiedy(d, true)) + '</time>'
     : nowe(l) ? '<time>' + e(data(l.data) ? kiedy(data(l.data)) : '') + '</time>' : '<span class="st">' + e(duza(l.status.toLowerCase())) + '</span>';
   var info = [l.miejscowosc, km(l), budzet(l.budzet, true)].filter(Boolean).join(' · ');
   return '<li><button class="poz' + (l.klucz === stan.wybrany ? ' tu' : '') + '" data-a="otworz" data-k="' + e(l.klucz) + '"' + (l.klucz === stan.wybrany ? ' aria-current="true"' : '') + '>' +
-    '<b>' + e(l.imie || 'Bez imienia') + (l.pilne && !wPilnych ? ' <em class="pil">Pilne</em>' : '') + '</b>' + prawy + '<span class="info">' + e(info) + '</span>' +
-    (l.oddzwonNotatka ? '<span class="dop">' + e(l.oddzwonNotatka) + '</span>' : umowionyWArkuszu(l) && l.dataDzialania ? '<span class="dop">Data w arkuszu: ' + e(l.dataDzialania) + '</span>' : powtorki[cyfry(l.telefon).slice(-9)] > 1 ? '<span class="dop">Ten numer zgłosił się więcej niż raz</span>' : '') + '</button></li>';
+    '<b>' + (grupa === 'plan' ? l.plan.nr + '. ' : '') + e(l.imie || 'Bez imienia') + (l.pilne && grupa !== 'pilne' ? ' <em class="pil">Pilne</em>' : '') + '</b>' + prawy + '<span class="info">' + e(info) + '</span>' +
+    (grupa === 'plan' ? '<span class="dop">' + e(duza(l.plan.zadanie)) + '</span>' : l.oddzwonNotatka ? '<span class="dop">' + e(l.oddzwonNotatka) + '</span>' : umowionyWArkuszu(l) && l.dataDzialania ? '<span class="dop">Data w arkuszu: ' + e(l.dataDzialania) + '</span>' : powtorki[cyfry(l.telefon).slice(-9)] > 1 ? '<span class="dop">Ten numer zgłosił się więcej niż raz</span>' : '') + '</button></li>';
 }
 function rysujListe() {
   var el = $('#lista'); if (!el) return;
   var g = grupy(), powt = {}, aktywne = document.activeElement && document.activeElement.id, przew = $('.przewijak', el) ? $('.przewijak', el).scrollTop : 0;
   stan.leady.forEach(function (l) { var c = cyfry(l.telefon).slice(-9); if (c) powt[c] = (powt[c] || 0) + 1; });
-  var pilne = g.reduce(function (s, x) { return s + (x.id === 'zalegle' || x.id === 'dzis' ? x.leady.length : 0); }, 0);
+  var pilne = g.reduce(function (s, x) { return s + (x.id === 'plan' || x.id === 'zalegle' || x.id === 'dzis' ? x.leady.length : 0); }, 0);
   document.title = (pilne ? '(' + pilne + ') ' : '') + 'Mind & Spa CRM';
   var srodek;
   if (stan.widok === 'dzis' && !stan.szukaj) {
     srodek = g.length ? g.map(function (x) {
-      var w = x.leady.map(function (l) { return wierszListy(l, powt, x.id === 'pilne'); }).join('');
-      return '<section class="g-' + x.id + '"><h2>' + e(x.t) + ' <span>' + x.leady.length + '</span></h2><ul>' + w + '</ul></section>';
+      var w = x.leady.map(function (l) { return wierszListy(l, powt, x.id); }).join('');
+      return '<section class="g-' + x.id + '"><h2>' + e(x.t) + ' <span>' + x.leady.length + (x.dop ? ', ' + e(x.dop) : '') + '</span></h2><ul>' + w + '</ul></section>';
     }).join('') : '<p class="pusto">Wszystko obdzwonione. Nowe leady pojawią się tu same.</p>';
   } else {
     var w = stan.leady.filter(pasuje).sort(wgDaty);
@@ -205,6 +216,8 @@ function brakuje(id) {
   if ((id === 'drewno_scian' || id === 'drewno_lawek') && !t && !(x && x.s === 'U') && CRM_WYBOR.gatunek(tresc('wnetrze'))) return false;
   if (!x || x.s === 'U' || (!t && x.s !== 'ND')) return true;
   if (id === 'materialy') return /^brak/i.test(t);
+  if (id === 'wymiary' || id === 'budzet') { if (x.s === 'ND') return false; if (!/\d/.test(t)) return true; }
+  if (id === 'pomieszczenia' && x.s !== 'ND') return CRM_POKOJE.bezWymiaru(tresc('zakres'), t).length > 0;
   // Wykończenie najmocniej zmienia cenę, więc samo „inne niż na zewnątrz” nie wystarczy do wyceny.
   if (id === 'wnetrze' && x.s !== 'ND') return !/jasn|ciemn|ciepł/i.test(t) && !CRM_WYBOR.gatunek(t);
   // Dane z formularza liczą się dopiero po potwierdzeniu w rozmowie.
@@ -223,8 +236,10 @@ function podpowiedzBraki() {
 }
 /** Czego zespół potrzebuje do wyceny, a czego jeszcze nie ma na karcie. */
 function doDopisania() {
-  return [['wnetrze', 'jakie drewno w środku: jasne, ciemne czy dwie wyceny'], ['wyslac', 'co wysłać klientowi'], ['platne', 'czy robimy to w ramach oferty, czy odpłatnie'], ['kontakt', 'kiedy wracasz do klienta']]
-    .filter(function (x) { return brakuje(x[0]); }).map(function (x) { return x[1]; });
+  return CRM_DO_WYCENY.filter(function (x) { return brakuje(x[0]); }).map(function (x) {
+    var p = x[0] === 'pomieszczenia' ? CRM_POKOJE.bezWymiaru(tresc('zakres'), tresc('pomieszczenia')) : [];
+    return p.length ? 'wymiary wewnątrz: ' + p.map(function (n) { return n === 'WC' ? n : n.toLowerCase(); }).join(', ') : x[1];
+  });
 }
 /** Krótka wiadomość do zespołu zaraz po rozmowie: kto, co wysłać, kiedy kolejny kontakt. */
 function dlaZespolu() {
@@ -277,8 +292,8 @@ function rysujLead() {
   var el = $('#lead'), l = lead(); if (!el) return;
   document.body.classList.toggle('ma-lead', !!l);
   if (!l) { el.innerHTML = '<p class="pusto">Wybierz osobę z listy. Numer, skrypt i karta otworzą się od razu.</p>'; return; }
-  el.innerHTML = '<div id="glowa"></div><nav id="zakladki"></nav><div id="tresc"></div><div id="akcje"></div>';
-  rysujGlowe(); rysujZakladki(); rysujTresc(); rysujAkcje();
+  el.innerHTML = '<div id="glowa"></div><div id="nagranie"></div><nav id="zakladki"></nav><div id="tresc"></div><div id="akcje"></div>';
+  rysujGlowe(); rysujNagranie(); rysujZakladki(); rysujTresc(); rysujAkcje();
 }
 function rysujGlowe() {
   var l = lead(), el = $('#glowa'); if (!l || !el) return;
@@ -294,20 +309,21 @@ function rysujGlowe() {
     '<label class="status">Status <select id="status">' + op.map(function (s) { return '<option value="' + e(s) + '"' + (s === l.status ? ' selected' : '') + '>' + e(s ? duza(s.toLowerCase()) : 'Nowy') + '</option>'; }).join('') + '</select></label></div>' +
     '<div class="tel">' + (t.link ? '<a class="dzwon" href="tel:' + e(t.link) + '">' + e(t.tekst) + '</a><div><button data-a="kopiuj" data-t="' + e(t.link) + '">Kopiuj numer</button><button data-a="sms">SMS</button>' : '<span class="brak">Brak telefonu</span><div>') + (l.mail ? '<button data-a="mail">E-mail</button>' : '') + '</div></div></div>' +
     (odd ? '<p class="przyp' + (odd < new Date() - 6e5 ? ' zalegly' : '') + '"><b>' + (l.status === 'UMÓWIONA ROZMOWA' ? 'Umówiona rozmowa' : 'Zadzwonić') + ' ' + e(kiedy(odd, true)) + '</b>' + (l.oddzwonNotatka ? ' ' + e(l.oddzwonNotatka) : '') + '<button class="link" data-a="anuluj">usuń przypomnienie</button></p>' : '') +
+    (naDzis(l) ? '<p class="przyp"><b>Na dziś, nr ' + l.plan.nr + '</b> ' + e(duza(l.plan.zadanie)) + '<button class="link" data-a="odhacz">odhacz bez rozmowy</button></p>' : '') +
     '<dl>' + fakty.map(function (f) { return '<div><dt>' + f[0] + '</dt><dd>' + e(f[1]) + (f[2] ? ' ' + f[2] : '') + '</dd></div>'; }).join('') + '</dl>' +
     (l.notatki ? '<details class="notatki"' + (l.notatki.length < 320 ? ' open' : '') + '><summary>Notatki z arkusza</summary><p>' + linki(l.notatki) + '</p></details>' : '');
 }
 function linki(t) { return e(t).replace(/https:\/\/(?:drive|docs)\.google\.com\/[^\s<&]+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">plik na Dysku</a>'; }); }
 function rysujZakladki() {
   var l = lead(), w = wypelnione(stan.karta);
-  $('#zakladki').innerHTML = [['rozmowa', 'Rozmowa'], ['karta', 'Cała karta <span id="ile">' + w[0] + ' z ' + w[1] + '</span>'], ['historia', 'Historia' + (l.historia.length ? ' <span>' + l.historia.length + '</span>' : '')]].map(function (z) {
+  $('#zakladki').innerHTML = [['rozmowa', 'Rozmowa'], ['karta', 'Cała karta <span id="ile">' + w[0] + ' z ' + w[1] + '</span>'], ['nagrania', 'Nagrania' + (l.rozmow ? ' <span>' + l.rozmow + '</span>' : '')], ['historia', 'Historia' + (l.historia.length ? ' <span>' + l.historia.length + '</span>' : '')]].map(function (z) {
     return '<button data-a="zakladka" data-z="' + z[0] + '" aria-pressed="' + (stan.zakladka === z[0]) + '">' + z[1] + '</button>';
   }).join('') + '<span id="zapis"></span>';
   rysujZapis();
 }
 function rysujTresc() {
   var el = $('#tresc'); el.className = stan.zakladka;
-  el.innerHTML = stan.zakladka === 'karta' ? widokKarty() : stan.zakladka === 'historia' ? widokHistorii() : widokRozmowy();
+  el.innerHTML = stan.zakladka === 'karta' ? widokKarty() : stan.zakladka === 'historia' ? widokHistorii() : stan.zakladka === 'nagrania' ? widokNagran() : widokRozmowy();
   if (stan.zakladka === 'rozmowa') { var t = $('.etapy [aria-current]'); if (t && t.parentNode.scrollWidth > t.parentNode.clientWidth) t.parentNode.scrollLeft = t.offsetLeft - 60; }
   el.querySelectorAll('textarea').forEach(dopasuj);
 }
@@ -328,8 +344,9 @@ function wyboryHtml(id) {
     return '<button data-a="opcja" data-id="' + id + '" data-o="' + e(o) + '" aria-pressed="' + CRM_WYBOR.wybrane(t, o) + '"' + (spoza ? ' class="spoza" title="Spoza konfiguratora, sprawdzamy u dostawcy"' : '') + '>' + (d ? '<i style="background:' + d.b + '"></i>' : '') + e(o) + '</button>';
   };
   var ile = gr.filter(function (g) { return g.drewno; }).length, ost = p.zwin ? gr.length - 1 : ile - 1;
+  var rozpisz = p.rozpisz && CRM_POKOJE.rozpisz(tresc('zakres'), t) !== t ? '<button class="link" data-a="rozpisz" data-id="' + id + '">Rozpisz pomieszczenia</button>' : '';
   var wiecej = p.drewno && ile < 3 ? '<button class="link" data-a="gatunki" data-id="' + id + '">' + (p.zwin || 'Pokaż inne odcienie') + '</button>' : '';
-  return gr.map(function (g, i) {
+  return rozpisz + gr.map(function (g, i) {
     return '<div class="grupa' + (g.g ? '' : ' bez') + '"' + (g.g ? ' role="group" aria-label="' + e(g.g) + '"' : '') + '>' + (g.g ? '<span>' + e(g.g) + '</span>' : '') + '<div class="szybkie">' + g.o.map(function (o) { return guzik(o, g); }).join('') + '</div></div>' + (i === ost ? wiecej : '');
   }).join('');
 }
@@ -360,7 +377,7 @@ function widokRozmowy() {
     if (x.r === 'u') w += '<p class="wsk uwaga">' + e(x.t) + '</p>';
   }); zrzut();
   return '<ol class="etapy">' + s.etapy.map(function (x, i) { return '<li' + (i === stan.etap ? ' aria-current="step"' : '') + '><button data-a="etap" data-i="' + i + '" class="' + (etapZrobiony(x) ? 'ok' : '') + '"><i>' + (i + 1) + '</i>' + e(x.tytul) + '</button></li>'; }).join('') + '</ol>' +
-    '<section class="skrypt"><h2>' + e(et.tytul) + '</h2>' + w +
+    '<section class="skrypt"><h2>' + e(et.tytul) + '</h2>' + (et.koniec && doDopisania().length ? '<div class="brakuje"><b>Zanim się rozłączysz, dopytaj:</b><ul>' + doDopisania().map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '') + w +
     '<div class="pomoc"><button data-a="trudne">Trudne pytania</button>' + (et.drewno ? '<button data-a="drewno">Gatunki drewna</button>' : '') + '<button data-a="zasady">Zasady rozmowy</button>' + (et.koniec ? '<button data-a="zespol">Wiadomość do zespołu</button>' : '') + '</div></section>' +
     '<section class="pola"><h2>Na kartę</h2>' + polaEtapu(et).map(poleHtml).join('') +
     '<p class="legenda">P potwierdzone, PR preferencja, U do ustalenia, ND nie dotyczy. Zapisuje się samo.' + (et.drewno ? ' Przerywana ramka: gatunek spoza konfiguratora. Barwa kropki jest poglądowa.' : '') + '</p>' +
@@ -430,11 +447,17 @@ function oknoMail() {
     '<p class="wsk">CRM sam nic nie wysyła. Po wysłaniu oznacz to w arkuszu.</p><button class="glowny" data-a="mail-wyslany">Wysłane, oznacz w arkuszu</button>');
 }
 function oknoPodglad() {
+  var l = lead();
+  wczytajRozmowy(l.klucz).then(function () { if (stan.wybrany === l.klucz) pokazPodglad(); }, function (b) { dymek(b.message); });
+}
+function pokazPodglad() {
   podpowiedzBraki();
-  var t = CRM_KARTA.tresc(stan.karta), w = wypelnione(stan.karta);
+  var roz = stan.rozmowy[stan.wybrany] || [], zap = roz.filter(function (r) { return r.zapis; }).length, nag = window.CRM_NAGRANIE && CRM_NAGRANIE.trwa(), brak = doDopisania();
+  if (!zap) brak.push('zapis rozmowy' + (nag && nag.klucz === stan.wybrany ? ' (nagranie jeszcze trwa, najpierw je zakończ)' : stan.wTle ? ' (nagranie jeszcze się przepisuje)' : ''));
+  var t = CRM_KARTA.tresc(stan.karta, roz), w = wypelnione(stan.karta);
   pokazOkno('Karta klienta', '<div class="papier"><h3>' + e(t.tytul) + '</h3><p>' + e(t.podtytul) + '</p>' + t.sekcje.map(function (s) {
     return '<h4>' + s.nr + '&nbsp; ' + e(s.tytul) + '</h4><dl>' + s.wiersze.map(function (r) { return '<div><dt>' + e(r[0]) + '</dt><dd>' + e(r[1]) + '</dd></div>'; }).join('') + '</dl>'; }).join('') + '<p class="stopka">' + e(t.uwaga) + '</p></div>' +
-    '<div class="wyslij">' + (doDopisania().length ? '<p class="brakuje"><b>Zanim wyślesz, dopisz:</b> ' + e(doDopisania().join('; ')) + '.</p>' : '') + '<p>Wypełnione ' + w[0] + ' z ' + w[1] + ' pól. Puste pola trafią na kartę jako U.</p><label class="haczyk"><input type="checkbox" id="do-wyceny" checked> Ustaw status „Do wyceny”</label><p class="blad" id="o-blad"></p><button class="glowny" data-a="wyslij">Wyślij na Dysk Google</button></div>', 'szerokie');
+    '<div class="wyslij">' + (brak.length ? '<div class="brakuje"><b>Do wyceny brakuje jeszcze:</b><ul>' + brak.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<p>Wypełnione ' + w[0] + ' z ' + w[1] + ' pól. Puste pola trafią na kartę jako U.' + (zap ? ' Zapis rozmowy jest dołączony na końcu.' : '') + '</p><label class="haczyk"><input type="checkbox" id="do-wyceny" checked> Ustaw status „Do wyceny”</label><p class="blad" id="o-blad"></p>' + (brak.length ? '<div class="dalej"><button data-a="wyslij">Wyślij mimo braków</button><button class="glowny" data-a="zamknij">Wróć i dopytaj</button></div>' : '<button class="glowny" data-a="wyslij">Wyślij na Dysk Google</button>') + '</div>', 'szerokie');
 }
 function oknoPomoc(a) {
   var s = stan.skrypt;
@@ -460,12 +483,78 @@ function oknoKm() {
   pokazOkno('Odległość od bazy', '<form id="f-km"><p class="wsk">Liczona samochodem, baza: ' + e(stan.baza) + '. Jeśli miejscowości o tej nazwie jest kilka, dopisz powiat albo kod pocztowy.</p><label for="km-m">Miejscowość</label><input id="km-m" value="' + e(l.miejscowosc) + '" required><p class="blad" id="o-blad"></p><button class="glowny">Policz i zapisz</button></form>');
 }
 
+/* ---------- nagrywanie i zapis rozmów ---------- */
+var NAG = window.CRM_NAGRANIE, telefonem = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+function samoNagrywa() { return NAG && NAG.moze() && !telefonem && schowek('msc.nagrywaj') !== 'nie'; }
+function czas(s) { return Math.floor(s / 60) + ':' + dwa(s % 60); }
+function rysujNagranie() {
+  var el = $('#nagranie'), t = NAG && NAG.trwa(); if (!el) return;
+  el.className = t ? 'trwa' : '';
+  if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b><span class="miernik" aria-hidden="true"><i id="n-poziom"></i></span><span class="wsk" id="n-rada">Telefon na głośnik, blisko komputera.</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
+  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> Włączaj samo po kliknięciu numeru</label>' + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '');
+  else el.innerHTML = '';
+}
+setInterval(function () {
+  var t = NAG && NAG.trwa(); if (!t) return;
+  var c = $('#n-czas'), p = $('#n-poziom'); if (c) c.textContent = czas(NAG.sekundy()); if (p) p.style.width = Math.round(NAG.poziom() * 100) + '%';
+  var r = $('#n-rada'), rada = NAG.cisza() ? 'Mikrofon nic nie słyszy. Sprawdź, który mikrofon jest włączony.' : 'Telefon na głośnik, blisko komputera.'; if (r && r.textContent !== rada) r.textContent = rada;
+  if (NAG.sekundy() > 5400) zakonczNagranie();
+}, 250);
+function nagraj() {
+  var l = lead(), t = NAG.trwa(); if (!l || (t && t.klucz === l.klucz)) return;
+  if (t) zakonczNagranie();
+  NAG.zacznij(l.klucz, l.imie).then(rysujNagranie, function (b) { dymek(b.message); });
+}
+function zakonczNagranie() { return NAG.zakoncz().then(function (n) { rysujNagranie(); if (n) return zapiszNagranie(n); }, function (b) { rysujNagranie(); dymek(b.message); }); }
+function zapiszNagranie(n) {
+  if (n.sekundy < 3) { NAG.usun(n.sesja); return Promise.resolve(); }
+  stan.wTle++; rysujNagranie();
+  return NAG.base64(n.blob).then(function (a) { return api('nagranie', { klucz: n.klucz, audio: a, typ: n.blob.type, sekundy: n.sekundy, kiedy: n.kiedy }); }).then(function (w) {
+    NAG.usun(n.sesja); noweRozmowy(n.klucz, w);
+    return naTekst(n.klucz, w.id, n.blob);
+  }, function (b) { dymek('Nagranie zostało w przeglądarce, ale nie trafiło na Dysk. ' + b.message, 'Ponów', function () { zapiszNagranie(n); }); })
+    .then(function () { stan.wTle--; rysujNagranie(); });
+}
+function naTekst(klucz, id, blob) {
+  return NAG.przepisz(blob).then(function (t) {
+    if (!t) { dymek('W nagraniu nie słychać rozmowy.'); return; }
+    return api('zapisRozmowy', { klucz: klucz, id: id, zapis: t }).then(function (w) { noweRozmowy(klucz, w); dymek('Rozmowa przepisana i dołączona do karty.'); });
+  }).catch(function (b) { dymek(b.brakProgramu ? 'Nagranie jest zapisane. Na tekst przepiszesz je, gdy włączysz „Przepisywanie rozmów” na Macu.' : b.message); });
+}
+function noweRozmowy(klucz, w) {
+  stan.rozmowy[klucz] = w.rozmowy; podmien(w.lead);
+  if (stan.wybrany === klucz && stan.zakladka === 'nagrania') rysujTresc();
+}
+function wczytajRozmowy(k) {
+  var l = lead(k), m = stan.rozmowy[k];
+  if (m && m.length === (l.rozmow || 0)) return Promise.resolve(m);
+  if (!l.rozmow) return Promise.resolve(stan.rozmowy[k] = []);
+  return api('rozmowy', { klucz: k }).then(function (w) { return stan.rozmowy[k] = w.rozmowy; });
+}
+function odzyskajNagrania() {
+  if (NAG && NAG.moze()) NAG.niezapisane().then(function (w) { w.forEach(function (n) { dymek('Niezapisane nagranie: ' + n.klient + ', ' + czas(n.sekundy), 'Zapisz', function () { zapiszNagranie(n); }, true); }); });
+}
+function widokNagran() {
+  var l = lead(), r = stan.rozmowy[l.klucz];
+  if (!r || r.length !== (l.rozmow || 0)) {
+    wczytajRozmowy(l.klucz).then(function () { if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') rysujTresc(); }, function (b) { dymek(b.message); });
+    if (l.rozmow) return '<p class="czekaj">Wczytuję zapis rozmów…</p>'; r = [];
+  }
+  return '<section><h2>Zapis rozmów</h2><p class="wsk">Trafia na koniec karty klienta w PDF. Program nie podpisuje, kto mówi, więc przed wysłaniem rzuć okiem na liczby i nazwy.' + (telefonem ? ' Rozmowę nagrasz na komputerze, z telefonem na głośniku.' : '') + '</p>' +
+    r.slice().reverse().map(function (x) {
+      return '<article class="rozm"><div class="pg"><b>' + e(kiedy(new Date(x.kiedy), true)) + (x.sekundy ? ', ' + czas(x.sekundy) : '') + '</b>' + (x.link ? '<a href="' + e(x.link) + '" target="_blank" rel="noopener">Posłuchaj</a>' : '') + '</div>' +
+        '<textarea data-zapis="' + e(x.id) + '" aria-label="Zapis rozmowy" placeholder="Jeszcze nieprzepisana">' + e(x.zapis) + '</textarea><div class="pomoc">' +
+        '<button data-a="zapis-popraw" data-id="' + e(x.id) + '">Zapisz poprawki</button>' + (x.link && !telefonem ? '<button data-a="na-tekst" data-id="' + e(x.id) + '">' + (x.zapis ? 'Przepisz od nowa' : 'Przepisz na tekst') + '</button>' : '') + '<button data-a="rozm-usun" data-id="' + e(x.id) + '">Usuń</button></div></article>'; }).join('') +
+    (r.length ? '' : '<p class="wsk">Nie ma jeszcze żadnej rozmowy.</p>') +
+    '<form id="f-zapis"><label for="nowy-zapis">Wklej zapis innej rozmowy</label><textarea id="nowy-zapis" rows="3" placeholder="0:05 Karol: Dzień dobry…"></textarea><button class="glowny">Dołącz do karty</button></form></section>';
+}
+
 /* ---------- dymki ---------- */
-function dymek(t, przycisk, akcja) {
+function dymek(t, przycisk, akcja, trwaly) {
   var d = document.createElement('div'); d.innerHTML = '<span>' + e(t) + '</span>' + (przycisk ? '<button>' + e(przycisk) + '</button>' : '');
   if (przycisk) $('button', d).onclick = function () { d.remove(); akcja(); };
   dymki().appendChild(d);
-  setTimeout(function () { d.remove(); }, przycisk ? 12000 : 4000);
+  if (!trwaly) setTimeout(function () { d.remove(); }, przycisk ? 12000 : Math.max(4000, t.length * 70));
 }
 /** Otwarte okno zakrywa stronę, więc dymki przenoszą się do jego środka. */
 function dymki() {
@@ -511,6 +600,7 @@ function nastepny() {
 }
 
 document.addEventListener('click', function (z) {
+  if (z.target.closest('a.dzwon') && samoNagrywa()) nagraj();
   var b = z.target.closest('[data-a]'); if (!b) { if (z.target === okno) zamknij(); return; }
   var a = b.dataset.a, l = lead();
   if (a === 'otworz') otworz(b.dataset.k);
@@ -524,6 +614,15 @@ document.addEventListener('click', function (z) {
   else if (a === 'etap') { stan.etap = +b.dataset.i; rysujTresc(); var s = $('#tresc'); if (s.getBoundingClientRect().top < 0) s.scrollIntoView(); }
   else if (a === 'pstatus') { var id = b.dataset.id; zmiana(id, undefined, stan.karta[id] && stan.karta[id].s === b.dataset.s ? '' : b.dataset.s); }
   else if (a === 'opcja') ustawOpcje(b.dataset.id, b.dataset.o);
+  else if (a === 'rozpisz') { var po = $('#p-' + b.dataset.id), nowa = CRM_POKOJE.rozpisz(tresc('zakres'), po.value); po.value = nowa; dopasuj(po); zmiana(b.dataset.id, nowa); po.focus(); var gdzie = nowa.search(/: *(\n|$)/); po.setSelectionRange(gdzie + 2, gdzie + 2); }
+  else if (a === 'nagraj') nagraj();
+  else if (a === 'nagr-koniec') zakonczNagranie();
+  else if (a === 'nagr-usun') NAG.porzuc().then(function () { rysujNagranie(); dymek('Nagranie usunięte.'); });
+  else if (a === 'odhacz') wykonaj(null, api('planOdhacz', { klucz: l.klucz }), 'Odhaczone.').then(function (w) { if (w) nastepny(); });
+  else if (a === 'zapis-popraw') wykonaj(b, api('zapisRozmowy', { klucz: l.klucz, id: b.dataset.id, zapis: $('[data-zapis="' + b.dataset.id + '"]').value }), 'Zapis poprawiony.').then(function (w) { if (w) noweRozmowy(l.klucz, w); });
+  else if (a === 'na-tekst') { b.disabled = true; b.textContent = 'Przepisuję…'; api('nagraniePlik', { id: b.dataset.id }).then(function (w) { return naTekst(l.klucz, b.dataset.id, NAG.zBase64(w.audio, w.typ)); }).catch(function (x) { dymek(x.message); }).then(function () { if (stan.wybrany === l.klucz && stan.zakladka === 'nagrania') rysujTresc(); }); }
+  else if (a === 'rozm-usun') pokazOkno('Usunąć rozmowę?', '<p>Zniknie zapis, a nagranie trafi do kosza na Dysku.</p><p class="blad" id="o-blad"></p><div class="dalej"><button data-a="zamknij">Zostaw</button><button class="glowny" data-a="rozm-usun-tak" data-id="' + e(b.dataset.id) + '">Usuń</button></div>');
+  else if (a === 'rozm-usun-tak') wykonaj(b, api('usunRozmowe', { id: b.dataset.id }), 'Usunięte.').then(function (w) { if (w) noweRozmowy(l.klucz, w); });
   else if (a === 'gatunki') { stan.gatunki[b.dataset.id] = true; odswiezWybory(); }
   else if (a === 'kopiuj') kopiuj(b.dataset.t);
   else if (a === 'sms') pokazOkno('SMS do klienta', '<div class="wiad"><p>' + e(sms()) + '</p><div><a class="przycisk" href="' + e(smsLink(l)) + '">Wyślij SMS</a><button data-a="kopiuj" data-t="' + e(sms()) + '">Kopiuj treść</button></div></div>');
@@ -551,6 +650,7 @@ document.addEventListener('input', function (z) {
 document.addEventListener('change', function (z) {
   var t = z.target, l = lead();
   if (t.id === 'fStatus' || t.id === 'fBudzet' || t.id === 'fKm') { stan[t.id] = t.value; rysujListe(); }
+  else if (t.id === 'samo-nagr') schowek('msc.nagrywaj', t.checked ? 'tak' : 'nie');
   else if (t.id === 'status') wykonaj(null, api('status', { klucz: l.klucz, status: t.value }), 'Status zmieniony w arkuszu.');
   else if (t.dataset.ptaszek) wykonaj(null, api('ptaszek', { klucz: l.klucz, pole: t.dataset.ptaszek, wartosc: t.checked }));
 });
@@ -562,16 +662,19 @@ document.addEventListener('submit', function (z) {
     var d = stan.termin ? new Date(stan.termin) : null, bl = $('#o-blad', f);
     if (f.id === 'f-oddzwon' && !d) { bl.textContent = 'Wybierz termin.'; return; }
     if (d && d < new Date()) { bl.textContent = 'Ten termin już minął. Wybierz późniejszy.'; return; }
+    // Nikt nie odebrał, więc nie ma czego nagrywać.
+    var na = NAG && NAG.trwa(); if (f.id === 'f-nieodebral' && na && na.klucz === l.klucz) NAG.porzuc().then(rysujNagranie);
     var wy = f.id === 'f-nieodebral' ? 'nieodebral' : $('#umowiona', f).checked ? 'umowiona' : 'oddzwon';
     wykonaj(b, api('wynik', { klucz: l.klucz, wynik: wy, odebral: wy !== 'nieodebral', kiedy: d ? d.toISOString() : '', notatka: not ? not.value : '', kalendarz: k.checked }), d ? 'Zapisane: ' + kiedy(d, true) + '.' : 'Zapisane.').then(function (w) { if (w) nastepny(); });
   }
   if (f.id === 'f-rezygnacja') wykonaj(b, api('wynik', { klucz: l.klucz, wynik: $('#przypadkowy').checked ? 'przypadkowy' : 'rezygnacja', notatka: not.value }), 'Zapisane.').then(function (w) { if (w) nastepny(); });
   if (f.id === 'f-notatka') { var t = $('#nowa-notatka').value.trim(); if (t) wykonaj(b, api('notatka', { klucz: l.klucz, notatka: t }), 'Notatka dodana.'); }
+  if (f.id === 'f-zapis') { var tz = $('#nowy-zapis').value.trim(); if (tz) wykonaj(b, api('zapisRozmowy', { klucz: l.klucz, zapis: tz }), 'Zapis dołączony do karty.').then(function (w) { if (w) noweRozmowy(l.klucz, w); }); }
   if (f.id === 'f-km') wykonaj(b, api('odleglosc', { klucz: l.klucz, miejscowosc: $('#km-m').value }).then(function (w) { if (w.km === null) throw new Error('Mapy nie znają tej miejscowości. Dopisz powiat albo kod pocztowy.'); return w; }), 'Odległość zapisana.');
   if (f.id === 'f-nowy') { var n = {}; new FormData(f).forEach(function (w, i) { n[i] = w; }); wykonaj(b, api('nowyLead', { lead: n }), 'Dodane do arkusza.').then(function (w) { if (w) otworz(w.lead.klucz); }); }
 });
 document.addEventListener('keydown', function (z) { if (z.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !okno.open && $('#szukaj')) { z.preventDefault(); $('#szukaj').focus(); } });
-window.addEventListener('beforeunload', function (z) { if (!demo && (stan.zapis === 'czeka' || stan.zapis === 'trwa')) { zapisz(); z.preventDefault(); } });
+window.addEventListener('beforeunload', function (z) { if (NAG && (NAG.trwa() || stan.wTle)) z.preventDefault(); if (!demo && (stan.zapis === 'czeka' || stan.zapis === 'trwa')) { zapisz(); z.preventDefault(); } });
 
 function kopiuj(t) {
   var ok = function () { dymek('Skopiowane.'); };
@@ -581,7 +684,7 @@ function kopiuj(t) {
 function wyslijKarte(b) {
   var l = lead(), pdf; clearTimeout(zegarZapisu);
   if (!window.jspdf || !window.CRM_CZCIONKI) { $('#o-blad', okno).textContent = 'Moduł PDF jeszcze się wczytuje. Spróbuj za chwilę.'; return; }
-  try { pdf = CRM_KARTA.base64(stan.karta); } catch (x) { $('#o-blad', okno).textContent = 'Nie udało się przygotować pliku PDF.'; return; }
+  try { pdf = CRM_KARTA.base64(stan.karta, stan.rozmowy[l.klucz]); } catch (x) { $('#o-blad', okno).textContent = 'Nie udało się przygotować pliku PDF.'; return; }
   var t = b.textContent; b.disabled = true; b.textContent = 'Wysyłam na Dysk…';
   api('kartaGotowa', { klucz: l.klucz, karta: stan.karta, pdf: pdf, klientNaKarcie: stan.karta.klient && stan.karta.klient.w || l.imie, doWyceny: $('#do-wyceny').checked }).then(function (w) {
     stan.zapis = 'ok'; stan.zapisCzas = godzina(new Date()); schowek('msc.szkic.' + l.klucz, null);
