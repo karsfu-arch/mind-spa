@@ -500,7 +500,7 @@ function rysujNagranie() {
   var el = $('#nagranie'), t = NAG && NAG.trwa(); if (!el) return;
   el.className = t ? 'trwa' : '';
   if (t) el.innerHTML = '<span class="kropka"></span><b>Nagrywam' + (t.klucz === stan.wybrany ? '' : ': ' + e(t.klient)) + ' <span id="n-czas">' + czas(NAG.sekundy()) + '</span></b>' + miernik('n-poziom', NAG.mac() ? 'Ty' : '') + (NAG.mac() ? miernik('n-klient', 'Klient') : '') + '<span class="wsk" id="n-rada">' + e(radaNagrania()) + '</span><div><button data-a="nagr-usun">Brak zgody, usuń</button><button class="glowny" data-a="nagr-koniec">Zakończ i zapisz</button></div>';
-  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> ' + (NAG.mac() ? 'Nagrywaj, gdy dzwonię' : 'Włączaj samo po kliknięciu numeru') + '</label>' + (NAG.mac() ? '<label class="haczyk"><input type="checkbox" id="tekst-samo"' + (naTekstSamo() ? ' checked' : '') + '> Zamieniaj na tekst</label>' : '') + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || NAG.mac() ? '' : '<span class="wsk">Na słuchawkach i z zamianą na tekst nagrasz w aplikacji „CRM z nagrywaniem”.</span>');
+  else if (NAG && NAG.moze() && !telefonem) el.innerHTML = '<button data-a="nagraj">Nagrywaj rozmowę</button><label class="haczyk"><input type="checkbox" id="samo-nagr"' + (samoNagrywa() ? ' checked' : '') + '> ' + (NAG.mac() ? 'Nagrywaj, gdy dzwonię' : 'Włączaj samo po kliknięciu numeru') + '</label>' + (NAG.mac() ? '<label class="haczyk"><input type="checkbox" id="tekst-samo"' + (naTekstSamo() ? ' checked' : '') + '> Zamieniaj na tekst</label>' : '') + (stan.wTle ? '<span class="wsk">Zapisuję poprzednią rozmowę…</span>' : '') + (demo || NAG.mac() ? '' : '<span class="wsk">Tu nagra się tylko Twój głos. Obie strony nagrasz w <a href="' + APKA + '">CRM z nagrywaniem</a>.</span>');
   else el.innerHTML = '';
 }
 setInterval(function () {
@@ -514,6 +514,12 @@ function nagraj() {
   var l = lead(), t = NAG.trwa(); if (!l || (t && t.klucz === l.klucz)) return;
   if (t) zakonczNagranie();
   NAG.zacznij(l.klucz, l.imie).then(rysujNagranie, function (b) { dymek(b.message); });
+}
+/** Przeglądarka na Macu słyszy tylko mikrofon: klienta w słuchawkach nie nagra. Aplikacja ma stały adres na tym samym komputerze. */
+var APKA = 'http://127.0.0.1:47811/';
+function tylkoMojGlos() { return !demo && samoNagrywa() && !NAG.mac() && /Mac/.test(navigator.platform); }
+function oknoPrzegladarka(numer) {
+  pokazOkno('Tu nagra się tylko Twój głos', '<p>To zwykła przeglądarka i nie słyszy klienta w słuchawkach. Zadzwoń z „CRM z nagrywaniem”, wtedy nagrają się obie strony.</p><p class="wsk">Jeśli strona się nie otworzy, najpierw włącz na tym Macu aplikację „CRM z nagrywaniem”.</p><div class="dalej"><a class="przycisk" data-mimo="1" href="' + e(numer) + '">Zadzwoń mimo to</a><a class="przycisk glowny" href="' + APKA + '">Otwórz CRM z nagrywaniem</a></div>');
 }
 /** Aplikacja na Macu: jedno kliknięcie dzwoni przez iPhone'a i od razu nagrywa. */
 function zadzwon(l, numer) {
@@ -618,9 +624,10 @@ function nastepny() {
 }
 
 document.addEventListener('click', function (z) {
-  var tel = z.target.closest('a.dzwon');
+  var tel = z.target.closest('a.dzwon,a[data-mimo]');
   if (tel && NAG && NAG.mac()) { z.preventDefault(); zadzwon(lead(), tel.getAttribute('href').slice(4)); }
-  else if (tel && samoNagrywa()) nagraj();
+  else if (tel && tylkoMojGlos() && !tel.dataset.mimo) { z.preventDefault(); oknoPrzegladarka(tel.getAttribute('href')); }
+  else if (tel && samoNagrywa()) { if (tel.dataset.mimo) zamknij(); nagraj(); }
   var b = z.target.closest('[data-a]'); if (!b) { if (z.target === okno) zamknij(); return; }
   var a = b.dataset.a, l = lead();
   if (a === 'otworz') otworz(b.dataset.k);
